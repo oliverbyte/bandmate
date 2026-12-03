@@ -335,10 +335,15 @@
         const up = el("button", "btn mini", "↑");
         up.onclick = () => send({ type: "move_song", id: s.id, dir: -1 });
         up.disabled = idx === 0;
+        up.title = "Move up";
+        const down = el("button", "btn mini", "↓");
+        down.onclick = () => send({ type: "move_song", id: s.id, dir: 1 });
+        down.disabled = idx === library.length - 1;
+        down.title = "Move down";
         const del = el("button", "btn mini", "✕");
         del.title = "Delete song";
         del.onclick = () => { if (confirm(`Delete "${s.title}" from the band's library?`)) send({ type: "remove_song", id: s.id }); };
-        li.append(up, del);
+        li.append(up, down, del);
       } else {
         name.onclick = () => openPreview(s.id);
       }
