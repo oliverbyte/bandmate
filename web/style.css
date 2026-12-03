@@ -166,3 +166,6 @@ body.previewing #focus { display: none; }
 .overlay .field { max-width: 260px; text-align: center; font-size: 22px; margin: 8px auto 14px; display: block; }
 .overlay a { color: var(--section); }
 #toast.info { background: #2e7d32; }
+.btn.danger { background: #7f1d1d; border-color: #b91c1c; }
+a.btn { text-decoration: none; display: inline-block; }
+#myBands li { padding-right: 4px; }

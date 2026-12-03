@@ -336,7 +336,8 @@
         up.onclick = () => send({ type: "move_song", id: s.id, dir: -1 });
         up.disabled = idx === 0;
         const del = el("button", "btn mini", "✕");
-        del.onclick = () => { if (confirm(`Remove "${s.title}" from the library?`)) send({ type: "remove_song", id: s.id }); };
+        del.title = "Delete song";
+        del.onclick = () => { if (confirm(`Delete "${s.title}" from the band's library?`)) send({ type: "remove_song", id: s.id }); };
         li.append(up, del);
       } else {
         name.onclick = () => openPreview(s.id);
@@ -685,6 +686,10 @@
       $("#qr").innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
     }
     $("#copyLink").onclick = () => navigator.clipboard?.writeText(mLink).then(() => toast("Musician link copied", "info"));
+    $("#deleteBand").onclick = () => {
+      fatal = true; // we are leaving: don't treat the server's "band deleted" as an error
+      deleteBand(BAND, KEY, band.name).finally(() => (fatal = false));
+    };
     $("#copyAdmin").onclick = () =>
       navigator.clipboard?.writeText(adminLink(BAND, KEY)).then(() => toast("Admin link copied – keep it secret!", "info"));
   }
@@ -703,7 +708,11 @@
       const li = el("li");
       const link = el("a", null, `${b.name} (${b.id})`);
       link.href = APP_BASE + "admin.html" + linkQuery(b.id);
-      li.append(link);
+      link.style.flex = "1";
+      const del = el("button", "btn mini", "✕");
+      del.title = "Delete band";
+      del.onclick = () => deleteBand(b.id, b.key, b.name);
+      li.append(link, del);
       list.append(li);
     }
     $("#createBand").onclick = async () => {
@@ -718,6 +727,28 @@
       store.set("lib." + id, { name, songs: {}, order: [], current: null });
       location.href = adminLink(id, key);
     };
+  }
+
+  /**
+   * Delete a band: the server drops the live session and disconnects all musicians, then the
+   * band (songs, settings, admin key) is removed from this browser.
+   */
+  async function deleteBand(id, key, name) {
+    const ok = confirm(
+      `Delete the band "${name || id}"?\n\nAll its songs and the admin key are removed from this browser and ` +
+      "every connected musician is disconnected. This cannot be undone.",
+    );
+    if (!ok) return;
+    try {
+      await api("/api/bands/delete", { method: "POST", body: JSON.stringify({ band: id, key }) });
+    } catch (e) {
+      if (!confirm(`The server could not be reached (${e.message}). Delete the band from this browser anyway?`)) return;
+    }
+    const all = store.get("bands", {});
+    delete all[id];
+    store.set("bands", all);
+    localStorage.removeItem("bm.lib." + id);
+    location.href = APP_BASE + "admin.html";
   }
 
   /** Musician page without band: join form. */

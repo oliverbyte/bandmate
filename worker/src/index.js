@@ -53,6 +53,7 @@ export default {
     }
 
     if (url.pathname === "/api/ug" && request.method === "POST") return fetchSongForAdmin(request);
+    if (url.pathname === "/api/bands/delete" && request.method === "POST") return deleteBand(request, env);
 
     let band = url.searchParams.get("band") || "";
     const m = url.pathname.match(/^\/api\/bands\/([a-z2-7]{10})\/songs\/([A-Za-z0-9-]{1,64})$/);
@@ -98,6 +99,22 @@ async function fetchSongForAdmin(request) {
     if (!(e instanceof SongError)) console.error(e);
     return json({ detail: e instanceof SongError ? e.message : "Server error." }, 502);
   }
+}
+
+/** Admin deletes a band: the room forgets its session and disconnects everyone. */
+async function deleteBand(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ detail: "Invalid request." }, 400);
+  }
+  if (!BAND_RE.test(String(body.band || "")) || !(await isAdminKey(body.band, body.key))) {
+    return json({ detail: "Only the band admin can delete the band." }, 403);
+  }
+  const room = env.ROOMS.get(env.ROOMS.idFromName(body.band));
+  await room.fetch("https://room/internal/delete", { method: "POST" }); // only reachable via the worker
+  return json({ ok: true });
 }
 
 // --------------------------------------------------------------------------- band room
@@ -177,6 +194,21 @@ export class BandRoom extends DurableObject {
   // -- HTTP + WebSocket accept
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/internal/delete") {
+      this.broadcast({ type: "fatal", message: "This band was deleted by its admin." });
+      for (const ws of this.ctx.getWebSockets()) {
+        try {
+          ws.close(4000, "band deleted");
+        } catch {
+          /* already closed */
+        }
+      }
+      this.name = "";
+      this.songs = new Map();
+      this.session = new Session();
+      this.fresh = true;
+      return json({ ok: true });
+    }
     const m = url.pathname.match(/^\/api\/bands\/[a-z2-7]{10}\/songs\/([A-Za-z0-9-]{1,64})$/);
     if (m) {
       const song = this.songs.get(m[1]);
