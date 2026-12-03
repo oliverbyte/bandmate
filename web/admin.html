@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Bandmate Admin</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body data-role="admin">
   <section id="setup" style="display:none">
@@ -88,6 +88,8 @@
       <p class="hint">Your song library lives in this browser only and is restored automatically if the
         server restarts. Clearing the browser data deletes it.</p>
       <h3>Band</h3>
+      <div class="row"><input id="renameInput" class="field" maxlength="80" placeholder="Band name">
+        <button id="renameBtn" class="btn">Rename</button></div>
       <div class="row">
         <a class="btn" href="admin.html">All my bands</a>
         <button id="deleteBand" class="btn danger">Delete band</button>
@@ -99,6 +101,7 @@
     <main id="sheet"></main>
     <div id="countin"></div>
 
+    <button id="transportToggle" class="btn" title="Hide playback bar">▾</button>
     <div id="transport">
       <button id="stopBtn" class="btn" title="Back to start">⏮</button>
       <button id="prevBtn" class="btn" title="One line back">−1</button>
@@ -115,9 +118,9 @@
   <div id="fatal" class="overlay" style="display:none"><div><h2>😕</h2><p></p><p><a href="admin.html">My bands</a></p></div></div>
 
   <script src="vendor/qrcode.js"></script>
-  <script src="vendor/NoSleep.min.js?v=15"></script>
-  <script src="transpose.js?v=15"></script>
-  <script src="config.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="vendor/NoSleep.min.js?v=16"></script>
+  <script src="transpose.js?v=16"></script>
+  <script src="config.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

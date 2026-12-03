@@ -29,6 +29,11 @@ right tempo, with a count-in and a metronome click, in sync on every device.
 Use **Copy admin link** to control the band from another device. The library is copied over from
 the running session.
 
+* ☰ → *Band* → **Rename** changes the band name for everyone. Every admin browser stores the new
+  name, so it also shows up under **All my bands** (`admin.html`).
+* The playback bar at the bottom can be hidden with **▾** and brought back with **▴ Playback**.
+* The metronome click is on by default for the admin and off for musicians (🔊/🔇 toggles it).
+
 ### As musician
 * Open the link from your admin and tap **Join the session**. This also unlocks the click sound.
 * ☰ shows the band's songs. **Tap one to make it the live song for everyone** (you are asked to
@@ -37,7 +42,7 @@ the running session.
 * Your phone keeps a copy of the band's songs. If the admin is offline and the session server has
   forgotten the band (e.g. after everyone left), the first musician to join restores the library,
   so the band can still pick songs and scroll together.
-* 🔊/🔇 toggles the click. *Aa* sets the font size and a click offset, e.g. for Bluetooth latency.
+* 🔊/🔇 toggles the click. It is off by default for musicians. *Aa* sets the font size and a click offset, e.g. for Bluetooth latency.
 * **Scrolling by hand scrolls for the whole band.** Tempo auto-scroll stops for everyone and every
   device follows the person scrolling, by line, so it works across screen sizes. Anyone can tap
   the small **▶ Auto-scroll** pill at the bottom to resume tempo scrolling from that line. An admin tap on a line,

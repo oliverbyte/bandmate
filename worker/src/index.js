@@ -412,6 +412,13 @@ export class BandRoom extends DurableObject {
           }
           break;
         }
+        case "rename": {
+          const name = String(msg.name || "").trim().slice(0, 80);
+          if (!name) throw new SongError("Please enter a band name.");
+          this.name = name;
+          this.broadcast({ type: "band", band: { name } }); // every admin browser stores it
+          break;
+        }
         case "select_song": {
           const song = this.songs.get(String(msg.id));
           if (!song) throw new SongError("Song is not in this band's library.");

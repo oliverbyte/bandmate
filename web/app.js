@@ -194,6 +194,7 @@
       case "hello":
       case "band":
         band = { ...band, name: m.band.name || band.name };
+        if (ROLE === "admin") adminRememberName(band.name);
         updateTitle();
         break;
       case "scroll":
@@ -524,7 +525,7 @@
 
   // ------------------------------------------------------------------ metronome
   let actx = null;
-  let clickOn = store.get("click", true);
+  let clickOn = store.get("click", ROLE === "admin"); // default: on for the admin, off for musicians
   let nudgeMs = store.get("nudge", 0); // + = later, - = earlier (e.g. Bluetooth headphones)
   let lastClickAt = -Infinity; // server time of the last scheduled click
 
@@ -790,6 +791,17 @@
     saveLib(lib);
   }
 
+  /** Keep the band name in this browser (library + "All my bands"), e.g. after a rename. */
+  function adminRememberName(name) {
+    if (!name) return;
+    const lib = localLib();
+    if (lib.name !== name) { lib.name = name; saveLib(lib); }
+    const all = store.get("bands", {});
+    if (all[BAND] && all[BAND].name !== name) { all[BAND].name = name; store.set("bands", all); }
+    const input = $("#renameInput");
+    if (input && document.activeElement !== input) input.value = name;
+  }
+
   /** The server lost its memory (new or evicted room): restore library + live state from this browser. */
   function adminResync() {
     const lib = localLib();
@@ -917,6 +929,26 @@
       fatal = true; // we are leaving: don't treat the server's "band deleted" as an error
       deleteBand(BAND, KEY, band.name).finally(() => (fatal = false));
     };
+    // rename the band for everyone (all admin browsers store the new name)
+    const rename = () => {
+      const name = $("#renameInput").value.trim();
+      if (!name) return toast("Please enter a band name.");
+      if (name !== band.name) send({ type: "rename", name });
+    };
+    $("#renameInput").value = band.name || "";
+    $("#renameBtn").onclick = rename;
+    $("#renameInput").onkeydown = (e) => { if (e.key === "Enter") rename(); };
+
+    // the playback bar at the bottom can be hidden (remembered per browser)
+    const setTransport = (show) => {
+      document.body.classList.toggle("transport-hidden", !show);
+      $("#transportToggle").textContent = show ? "▾" : "▴ Playback";
+      $("#transportToggle").title = show ? "Hide playback bar" : "Show playback bar";
+      store.set("transport", show);
+    };
+    setTransport(store.get("transport", true));
+    $("#transportToggle").onclick = () => setTransport(document.body.classList.contains("transport-hidden"));
+
     $("#copyAdmin").onclick = () =>
       navigator.clipboard?.writeText(adminLink(BAND, KEY)).then(() => toast("Admin link copied – keep it secret!", "info"));
   }
