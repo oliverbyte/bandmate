@@ -277,6 +277,8 @@ export async function fetchUg(url, { onRetry = () => {}, attempts = 4 } = {}) {
       if (e instanceof SongError) throw e;
       throw new SongError(`Download failed: ${e.message}`);
     }
+    console.log(JSON.stringify({ ug: resp.status, attempt, url, retryAfter: resp.headers.get("retry-after"),
+      mitigated: resp.headers.get("cf-mitigated"), ray: resp.headers.get("cf-ray") }));
     if ((resp.status !== 429 && resp.status !== 503) || attempt >= attempts) break;
     const retryAfter = Number(resp.headers.get("retry-after"));
     const waitMs = Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1500 * attempt, 8000);

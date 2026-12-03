@@ -32,7 +32,7 @@ const RTT_EMA_ALPHA = 0.2;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
 const json = (data, status = 200) =>
@@ -51,6 +51,8 @@ export default {
     if (url.pathname === "/" || url.pathname === "/api/health") {
       return json({ ok: true, service: "bandmate", time: Date.now() });
     }
+
+    if (url.pathname === "/api/ug" && request.method === "POST") return fetchSongForAdmin(request);
 
     let band = url.searchParams.get("band") || "";
     const m = url.pathname.match(/^\/api\/bands\/([a-z2-7]{10})\/songs\/([A-Za-z0-9-]{1,64})$/);
@@ -74,6 +76,29 @@ export default {
     return json({ detail: "Not found." }, 404);
   },
 };
+
+/**
+ * Fetch + parse a UG page in the stateless worker (admins only). Unlike a Durable Object, which
+ * stays on one machine, each worker invocation can run on a different machine with a different
+ * egress IP - so UG's per-IP rate limiting (HTTP 429) hurts much less.
+ */
+async function fetchSongForAdmin(request) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ detail: "Invalid request." }, 400);
+  }
+  if (!BAND_RE.test(String(body.band || "")) || !(await isAdminKey(body.band, body.key))) {
+    return json({ detail: "Only band admins can add songs." }, 403);
+  }
+  try {
+    return json(await fetchUg(body.url));
+  } catch (e) {
+    if (!(e instanceof SongError)) console.error(e);
+    return json({ detail: e instanceof SongError ? e.message : "Server error." }, 502);
+  }
+}
 
 // --------------------------------------------------------------------------- band room
 
@@ -258,10 +283,14 @@ export class BandRoom extends DurableObject {
           this.broadcast({ type: "band", band: { name: this.name } });
           break;
         }
+        case "add_song":
         case "add_url":
         case "add_text": {
           let song;
-          if (msg.type === "add_url") {
+          if (msg.type === "add_song") {
+            song = validSong(msg.song); // fetched via /api/ug by the admin's browser
+            if (!song) throw new SongError("Invalid song data.");
+          } else if (msg.type === "add_url") {
             this.send(ws, { type: "busy", message: "Fetching song from Ultimate Guitar …" });
             song = await fetchUg(msg.url, {
               onRetry: (n, ms) =>

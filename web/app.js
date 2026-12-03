@@ -610,10 +610,23 @@
   }
 
   function initAdminControls() {
-    $("#addUrl").onclick = () => {
+    $("#addUrl").onclick = async () => {
       const url = $("#url").value.trim();
-      if (url) send({ type: "add_url", url, activate: $("#activateNow").checked });
-      $("#url").value = "";
+      if (!url) return;
+      const btn = $("#addUrl");
+      btn.disabled = true;
+      busy(true, "Fetching song from Ultimate Guitar …");
+      try {
+        const song = await api("/api/ug", { method: "POST", body: JSON.stringify({ band: BAND, key: KEY, url }) });
+        send({ type: "add_song", song, activate: $("#activateNow").checked });
+        $("#url").value = "";
+        toast(`Added “${song.title}”`, "info");
+      } catch (e) {
+        toast(e.message === "Failed to fetch" ? "Server not reachable – check your connection." : e.message);
+      } finally {
+        busy(false);
+        btn.disabled = false;
+      }
     };
     $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#addUrl").click(); });
     $("#addText").onclick = () => send({
