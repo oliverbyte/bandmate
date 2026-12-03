@@ -429,13 +429,40 @@
   let nudgeMs = store.get("nudge", 0); // + = later, - = earlier (e.g. Bluetooth headphones)
   let lastClickAt = -Infinity; // server time of the last scheduled click
 
+  let silentLoop = null;
+
+  /** Tiny silent WAV (0.5 s, 8 kHz, 8 bit) used to switch iOS into "playback" audio mode. */
+  function silentWavUrl() {
+    const n = 4000;
+    const buf = new Uint8Array(44 + n);
+    const dv = new DataView(buf.buffer);
+    const str = (o, s) => [...s].forEach((c, i) => (buf[o + i] = c.charCodeAt(0)));
+    str(0, "RIFF"); dv.setUint32(4, 36 + n, true); str(8, "WAVEfmt ");
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, 8000, true); dv.setUint32(28, 8000, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true);
+    str(36, "data"); dv.setUint32(40, n, true); buf.fill(128, 44);
+    return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  }
+
+  /**
+   * Must run inside a user gesture. Besides creating/resuming the AudioContext this makes the
+   * click audible on iPhones in silent mode: Web Audio is muted there unless the page uses the
+   * "playback" audio session (navigator.audioSession, Safari 17+) or plays an <audio> element.
+   */
   function initAudio() {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* unsupported */ }
+    if (!silentLoop) {
+      silentLoop = new Audio(silentWavUrl());
+      silentLoop.loop = true;
+      silentLoop.setAttribute("playsinline", "");
+    }
+    silentLoop.play().catch(() => {});
     if (!actx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       actx = new AC({ latencyHint: "interactive" });
     }
-    if (actx.state !== "running") actx.resume();
+    if (actx.state !== "running") actx.resume().catch(() => {});
   }
   function audioCompMs() {
     return actx ? Math.round((actx.outputLatency || actx.baseLatency || 0) * 1000 + Math.max(0, -nudgeMs)) : 0;
@@ -450,20 +477,30 @@
     return actx.currentTime + (perf - performance.now()) / 1000 - lat;
   }
 
+  /** Short, bright "tick" (square wave) that cuts through on phone speakers. */
   function playClick(when, accent) {
     const osc = actx.createOscillator();
     const gain = actx.createGain();
-    osc.frequency.value = accent ? 1600 : 1000;
+    osc.type = "square";
+    osc.frequency.value = accent ? 2000 : 1300;
     gain.gain.setValueAtTime(0.0001, when);
-    gain.gain.exponentialRampToValueAtTime(accent ? 0.9 : 0.55, when + 0.002);
-    gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.05);
+    gain.gain.exponentialRampToValueAtTime(accent ? 0.6 : 0.4, when + 0.001);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.045);
     osc.connect(gain).connect(actx.destination);
     osc.start(when);
-    osc.stop(when + 0.06);
+    osc.stop(when + 0.05);
   }
 
   function scheduleClicks() {
-    if (!actx || actx.state !== "running" || !clickOn || !state) return;
+    if (!actx || !clickOn || !state) return;
+    if (actx.state !== "running") {
+      // e.g. "interrupted" after a phone call or screen lock on iOS - try to wake it up
+      if (!resumeTried || performance.now() - resumeTried > 2000) {
+        resumeTried = performance.now();
+        actx.resume().catch(() => {});
+      }
+      return;
+    }
     const now = serverNow();
     promoteQueue(now);
     const horizon = now + 200;
@@ -495,8 +532,11 @@
   async function requestWakeLock() {
     try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch { /* ignore */ }
   }
+  let resumeTried = 0;
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && wakeLock) requestWakeLock();
+    if (document.visibilityState !== "visible") return;
+    if (wakeLock) requestWakeLock();
+    if (actx && actx.state !== "running") actx.resume().catch(() => {});
   });
 
   function setConn(st) {
@@ -533,6 +573,13 @@
       clickBtn.textContent = clickOn ? "🔊" : "🔇";
       clickBtn.title = clickOn ? "Metronome click off" : "Metronome click on";
     };
+    // Show when the click is on but the browser blocks audio (needs a tap).
+    setInterval(() => {
+      const blocked = clickOn && (!actx || actx.state !== "running");
+      clickBtn.classList.toggle("blocked", blocked);
+      if (blocked) clickBtn.title = "Sound is blocked – tap anywhere to enable the click";
+      else renderClickBtn();
+    }, 500);
     clickBtn.onclick = () => { clickOn = !clickOn; store.set("click", clickOn); initAudio(); renderClickBtn(); };
     renderClickBtn();
 
@@ -787,6 +834,7 @@
       initAudio();
       requestWakeLock();
       $("#start").style.display = "none";
+      if (actx && clickOn) playClick(actx.currentTime + 0.05, true); // test click: "sound works"
     };
     renderSong(null);
     connect();
