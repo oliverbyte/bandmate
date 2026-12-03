@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Bandmate</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-role="musician">
+  <div id="topbar">
+    <span id="conn" class="dot" title="Connection"></span>
+    <span id="status">⏸</span>
+    <div id="title">Bandmate</div>
+    <span id="sync" class="muted small warn">sync…</span>
+    <span id="bpm" class="muted"></span>
+    <span id="beat"></span>
+    <button class="btn" id="clickBtn">🔊</button>
+    <button class="btn" id="settingsBtn" title="Display">Aa</button>
+    <button class="btn" id="menuBtn" title="Songs">☰</button>
+    <div id="prog"></div>
+  </div>
+  <div id="connNote"></div>
+
+  <div id="settings" class="pop">
+    <div class="row"><label>Font size</label>
+      <button class="btn" id="fsDown">A−</button><button class="btn" id="fsUp">A+</button></div>
+    <div class="row"><label>Click offset<br><span class="muted small">e.g. for Bluetooth</span></label>
+      <button class="btn" id="nudgeDown">−</button><span id="nudgeVal">0 ms</span><button class="btn" id="nudgeUp">+</button></div>
+  </div>
+
+  <aside id="drawer">
+    <h3>Band songs</h3>
+    <p class="hint">Tap a song to look at it. The live song keeps running – tap “Back to live” to rejoin.</p>
+    <ul id="library" class="library"></ul>
+  </aside>
+
+  <div id="previewBar">Preview – not live <button class="btn" id="backLive">Back to live</button></div>
+  <div id="focus"></div>
+  <main id="sheet"></main>
+  <div id="countin"></div>
+  <div id="toast"></div>
+
+  <div id="start" class="overlay">
+    <div>
+      <h2>🎸 Bandmate</h2>
+      <p>Lyrics, chords and click follow the band admin in real time. Just play along.</p>
+      <button id="startBtn" class="btn big primary">Join the session</button>
+      <p class="small">Tip: set your screen auto-lock to “never” for the rehearsal.<br>
+        Scrolling yourself pauses the auto-follow for a few seconds.</p>
+    </div>
+  </div>
+
+  <div id="join" class="overlay" style="display:none">
+    <div>
+      <h2>🎸 Bandmate</h2>
+      <p>Enter the band code from your band admin.</p>
+      <input id="joinCode" class="field" placeholder="band code" autocapitalize="off" autocomplete="off">
+      <button id="joinBtn" class="btn big primary">Join</button>
+      <p class="small"><a href="admin.html">I'm a band admin</a></p>
+    </div>
+  </div>
+
+  <div id="fatal" class="overlay" style="display:none"><div><h2>😕</h2><p></p></div></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

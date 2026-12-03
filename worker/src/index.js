@@ -1,0 +1,358 @@
+// Bandmate backend on Cloudflare Workers: one Durable Object ("room") per band.
+//
+// The server is a stateless relay. All persistent data (songs, tempo settings, band name, admin
+// key) lives only in the admin's browser. The room keeps the running session in memory; if it
+// is evicted, it asks the admin's browser to re-send library + state ("resync").
+//
+// Bands are created in the admin's browser: band id = base32(sha256(admin_key))[:10]. The server
+// verifies an admin by re-hashing the key - no accounts, no storage. Musicians know the band id
+// but cannot derive the admin key from it.
+//
+// Clock sync follows beatsync (github.com/freeman-jiang/beatsync):
+//  * NTP over WebSocket: the client sends t0, the server stamps t1 (receive) and t2 (reply),
+//    the client measures t3 -> offset = ((t1-t0)+(t2-t3))/2, rtt = (t3-t0)-(t2-t1).
+//    Coded probe pairs and min-RTT selection happen in the client (web/app.js).
+//  * Clients report their RTT and audio compensation; every control action is scheduled for a
+//    server time in the future (max(400ms, 1.5*maxRTT+200ms), capped at 3s) -> "effective_at".
+//  * Playback state is just an anchor (server time, beat, BPM); each client derives scroll
+//    position and metronome clicks locally from its synced clock.
+
+import { DurableObject } from "cloudflare:workers";
+import { Session } from "./session.js";
+import { SongError, fetchUg, songFromText } from "./ug.js";
+import { bandIdFor } from "./bandid.js";
+
+const BAND_RE = /^[a-z2-7]{10}$/;
+const SONG_ID_RE = /^[A-Za-z0-9-]{1,64}$/;
+const MAX_SONGS_PER_BAND = 300;
+const MAX_SONG_BYTES = 400_000;
+const MIN_SCHEDULE_MS = 400;
+const CAP_SCHEDULE_MS = 3000;
+const RTT_EMA_ALPHA = 0.2;
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...CORS } });
+
+async function isAdminKey(band, key) {
+  return typeof key === "string" && key.length >= 16 && key.length <= 128 && (await bandIdFor(key)) === band;
+}
+
+// --------------------------------------------------------------------------- worker entry
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+    if (url.pathname === "/" || url.pathname === "/api/health") {
+      return json({ ok: true, service: "bandmate", time: Date.now() });
+    }
+
+    let band = url.searchParams.get("band") || "";
+    const m = url.pathname.match(/^\/api\/bands\/([a-z2-7]{10})\/songs\/([A-Za-z0-9-]{1,64})$/);
+    if (m) band = m[1];
+    if (!BAND_RE.test(band)) return json({ detail: "Invalid band code." }, 400);
+
+    if (url.pathname === "/ws") {
+      if (request.headers.get("Upgrade") !== "websocket") return json({ detail: "Expected WebSocket." }, 426);
+      const key = url.searchParams.get("key") || "";
+      let role = "musician";
+      if (key) {
+        if (!(await isAdminKey(band, key))) return json({ detail: "Wrong admin key." }, 403);
+        role = "admin";
+      }
+      const fwd = new URL(request.url);
+      fwd.searchParams.delete("key");
+      fwd.searchParams.set("role", role); // only the worker sets this, after verification
+      return env.ROOMS.get(env.ROOMS.idFromName(band)).fetch(new Request(fwd, request));
+    }
+    if (m) return env.ROOMS.get(env.ROOMS.idFromName(band)).fetch(request);
+    return json({ detail: "Not found." }, 404);
+  },
+};
+
+// --------------------------------------------------------------------------- band room
+
+function num(value) {
+  const f = Number(value);
+  if (value === null || value === "" || !Number.isFinite(f)) throw new SongError("Invalid number.");
+  return f;
+}
+
+function validSong(song) {
+  if (!song || typeof song !== "object" || !SONG_ID_RE.test(String(song.id || ""))) return null;
+  if (!Array.isArray(song.items) || !Number.isInteger(song.units) || song.units < 1) return null;
+  if (JSON.stringify(song).length > MAX_SONG_BYTES) return null;
+  song.title = String(song.title || "Untitled").slice(0, 120);
+  song.artist = String(song.artist || "").slice(0, 120);
+  return song;
+}
+
+export class BandRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.name = "";
+    this.songs = new Map(); // insertion order = library order
+    this.session = new Session();
+    this.fresh = true; // memory empty (new or evicted) -> ask admin for a resync
+  }
+
+  // -- helpers
+  sockets(role) {
+    return this.ctx.getWebSockets().filter((ws) => !role || ws.deserializeAttachment()?.role === role);
+  }
+  send(ws, msg) {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      /* closed */
+    }
+  }
+  broadcast(msg, role) {
+    const data = JSON.stringify(msg);
+    for (const ws of this.sockets(role)) {
+      try {
+        ws.send(data);
+      } catch {
+        /* closed */
+      }
+    }
+  }
+  summaries() {
+    return [...this.songs.values()].map((s) => ({ id: s.id, title: s.title, artist: s.artist || "" }));
+  }
+  stateMsg(includeSong = false) {
+    const msg = { type: "state", state: this.session.snapshot() };
+    if (includeSong) msg.song = this.session.song;
+    return msg;
+  }
+  scheduleAt() {
+    let maxRtt = 0;
+    let maxComp = 0;
+    for (const ws of this.sockets()) {
+      const a = ws.deserializeAttachment() || {};
+      maxRtt = Math.max(maxRtt, a.rtt || 0);
+      maxComp = Math.max(maxComp, a.comp || 0);
+    }
+    const delay = Math.max(Math.min(Math.max(MIN_SCHEDULE_MS, maxRtt * 1.5 + 200), CAP_SCHEDULE_MS), Math.min(maxComp, 1000) + 200);
+    return Date.now() + delay;
+  }
+  addSong(song) {
+    if (!this.songs.has(song.id) && this.songs.size >= MAX_SONGS_PER_BAND) throw new SongError("Song library is full.");
+    this.songs.set(song.id, song);
+  }
+  presence() {
+    return { type: "presence", musicians: this.sockets("musician").length, admins: this.sockets("admin").length };
+  }
+
+  // -- HTTP + WebSocket accept
+  async fetch(request) {
+    const url = new URL(request.url);
+    const m = url.pathname.match(/^\/api\/bands\/[a-z2-7]{10}\/songs\/([A-Za-z0-9-]{1,64})$/);
+    if (m) {
+      const song = this.songs.get(m[1]);
+      return song ? json(song) : json({ detail: "Song not found." }, 404);
+    }
+
+    const role = url.searchParams.get("role") === "admin" ? "admin" : "musician";
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ role, rtt: 0, comp: 0 });
+    this.send(server, { type: "hello", role, band: { name: this.name } });
+    this.send(server, this.stateMsg(true));
+    this.send(server, { type: "songs", songs: this.summaries() });
+    if (role === "admin" && this.fresh) this.send(server, { type: "resync" });
+    this.broadcast(this.presence());
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, raw) {
+    const t1 = Date.now(); // NTP: server receive time
+    let msg;
+    try {
+      msg = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== "object") return;
+    const att = ws.deserializeAttachment() || { role: "musician" };
+
+    if (msg.type === "ntp") {
+      let changed = false;
+      if (typeof msg.rtt === "number" && msg.rtt > 0 && msg.rtt < 10_000) {
+        att.rtt = att.rtt ? att.rtt * (1 - RTT_EMA_ALPHA) + msg.rtt * RTT_EMA_ALPHA : msg.rtt;
+        changed = true;
+      }
+      if (typeof msg.comp === "number" && msg.comp >= 0 && msg.comp < 10_000 && msg.comp !== att.comp) {
+        att.comp = msg.comp;
+        changed = true;
+      }
+      if (changed) ws.serializeAttachment(att);
+      this.send(ws, { type: "ntp", t0: msg.t0, t1, t2: Date.now(), g: msg.g, i: msg.i });
+      this.autoStop();
+      return;
+    }
+    if (att.role !== "admin") {
+      this.send(ws, { type: "error", message: "Only the band admin can control playback." });
+      return;
+    }
+    await this.handleAdmin(ws, msg);
+  }
+
+  async webSocketClose(ws, code) {
+    try {
+      ws.close(code, "bye");
+    } catch {
+      /* already closed */
+    }
+    this.broadcast(this.presence());
+  }
+
+  async webSocketError() {
+    this.broadcast(this.presence());
+  }
+
+  /** Stop at the end of the song (checked on every NTP probe, i.e. every few seconds). */
+  autoStop() {
+    const s = this.session;
+    const t = Date.now();
+    if (s.playing && s.song && s.beatAt(t) >= s.endBeat() + s.beats_per_bar) {
+      s.playing = false;
+      s.anchor_beat = s.endBeat();
+      s.anchor_time = s.effective_at = t;
+      s.rev++;
+      this.broadcast(this.stateMsg());
+    }
+  }
+
+  // -- admin actions
+  async handleAdmin(ws, msg) {
+    const s = this.session;
+    let songChanged = false;
+    let libraryChanged = false;
+    let at = this.scheduleAt();
+    try {
+      switch (msg.type) {
+        case "sync": {
+          // Admin browser restores band name + library (+ live state) into a fresh room.
+          if (msg.name) this.name = String(msg.name).slice(0, 80);
+          for (const raw of Array.isArray(msg.songs) ? msg.songs : []) {
+            const song = validSong(raw);
+            if (song && !this.songs.has(song.id)) {
+              this.addSong(song);
+              libraryChanged = true;
+            }
+          }
+          if (!s.song && this.songs.has(msg.current)) {
+            at = Date.now();
+            s.load(this.songs.get(msg.current), at);
+            if (msg.state && msg.state.song_id === msg.current) s.restore(s.song, msg.state);
+            songChanged = true;
+          }
+          this.fresh = false;
+          this.broadcast({ type: "band", band: { name: this.name } });
+          break;
+        }
+        case "add_url":
+        case "add_text": {
+          let song;
+          if (msg.type === "add_url") {
+            this.send(ws, { type: "busy", message: "Fetching song from Ultimate Guitar …" });
+            song = await fetchUg(msg.url);
+          } else {
+            song = await songFromText(String(msg.text || "").slice(0, 100_000), {
+              title: String(msg.title || "My song").slice(0, 120),
+              artist: String(msg.artist || "").slice(0, 120),
+              bpm: msg.bpm === "" || msg.bpm == null ? null : num(msg.bpm),
+            });
+          }
+          const old = this.songs.get(song.id);
+          if (old) for (const k of ["bpm", "beats_per_line", "beats_per_bar"]) if (k in old) song[k] = old[k];
+          this.addSong(song);
+          libraryChanged = true;
+          this.broadcast({ type: "song_data", song }, "admin");
+          if (msg.activate || !s.song) {
+            at = Date.now();
+            s.load(song, at);
+            songChanged = true;
+          }
+          break;
+        }
+        case "select_song": {
+          const song = this.songs.get(String(msg.id));
+          if (!song) throw new SongError("Song is not in this band's library.");
+          at = Date.now();
+          s.load(song, at);
+          songChanged = true;
+          break;
+        }
+        case "remove_song": {
+          const id = String(msg.id);
+          libraryChanged = this.songs.delete(id);
+          if (s.song && s.song.id === id) {
+            at = Date.now();
+            s.load(null, at);
+            songChanged = true;
+          }
+          break;
+        }
+        case "move_song": {
+          const ids = [...this.songs.keys()];
+          const i = ids.indexOf(String(msg.id));
+          const j = i + (num(msg.dir) > 0 ? 1 : -1);
+          if (i >= 0 && j >= 0 && j < ids.length) {
+            [ids[i], ids[j]] = [ids[j], ids[i]];
+            this.songs = new Map(ids.map((id) => [id, this.songs.get(id)]));
+            libraryChanged = true;
+          }
+          break;
+        }
+        case "play":
+          s.play(at);
+          break;
+        case "pause":
+          s.pause(at);
+          break;
+        case "stop":
+          s.pause(at);
+          s.seekUnit(0, at);
+          break;
+        case "seek":
+          s.seekUnit(num(msg.unit), at);
+          break;
+        case "nudge":
+          s.needSong();
+          s.nudge(num(msg.delta), at);
+          break;
+        case "set_bpm":
+        case "set_bpl":
+        case "set_bpb": {
+          const song = s.needSong();
+          const v = num(msg.value);
+          if (msg.type === "set_bpm") s.setBpm(v, at);
+          else if (msg.type === "set_bpl") s.setBeatsPerLine(v, at);
+          else s.setBeatsPerBar(v);
+          // remember tempo settings with the song (admin browsers mirror this from the state)
+          Object.assign(song, { bpm: s.bpm, beats_per_line: s.beats_per_line, beats_per_bar: s.beats_per_bar });
+          break;
+        }
+        default:
+          throw new SongError(`Unknown action: ${msg.type}`);
+      }
+    } catch (e) {
+      if (!(e instanceof SongError)) console.error(e);
+      this.send(ws, { type: "error", message: e instanceof SongError ? e.message : "Server error." });
+      return;
+    }
+
+    s.effective_at = at;
+    s.rev++;
+    this.broadcast(this.stateMsg(songChanged));
+    if (libraryChanged) this.broadcast({ type: "songs", songs: this.summaries() });
+  }
+}

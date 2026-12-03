@@ -1,0 +1,87 @@
+# 🎸 Bandmate
+
+Sing-along / jam session tool for bands: the band admin picks a song from Ultimate Guitar and hits
+play. Every musician opens a link on their phone and sees lyrics and chords scroll along in the
+right tempo, with a count-in and a metronome click, in sync on every device.
+
+* **Web app:** https://oliverbyte.github.io/bandmate/ (GitHub Pages, static)
+* **Relay backend:** Cloudflare Worker + one Durable Object per band (free tier)
+* **No accounts, no database:** all persistent data stays in the admin's browser
+
+## How to use
+
+### As band admin
+1. Open https://oliverbyte.github.io/bandmate/admin.html and create a band. A secret admin key is
+   generated in your browser and stored there.
+2. Open ☰, paste an Ultimate Guitar link, e.g.
+   `https://tabs.ultimate-guitar.com/tab/4-non-blondes/whats-up-chords-349210`, then press **Add song**.
+   Title, key, capo and tempo are imported. Add as many songs as you like: they form your band's library.
+3. Share the **musician link** or the QR code with your band.
+4. Tap a song in the library to make it live for everyone, then press ▶. Everyone gets a one-bar
+   count-in.
+5. Use ⏮ / −1 / +1 / tempo −+ / Tap tempo. If the band drifts, **tap the line you are at**: every
+   device jumps there in sync.
+6. *Beats per line* sets how long each lyric line stays (default 8 = two 4/4 bars). Tempo settings
+   are stored per song.
+
+Use **Copy admin link** to control the band from another device. The library is copied over from
+the running session.
+
+### As musician
+* Open the link from your admin and tap **Join the session**. This also unlocks the click sound.
+* ☰ shows the band's songs. Tap one to look at it while the live song keeps running, then tap
+  **Back to live** to return.
+* 🔊/🔇 toggles the click. *Aa* sets the font size and a click offset, e.g. for Bluetooth latency.
+* Scrolling yourself pauses the auto-follow for a few seconds.
+
+## Architecture
+
+```
+GitHub Pages (web/)                       Cloudflare Worker (worker/)
+ admin.html ──WebSocket──┐                 ┌─ Durable Object "BandRoom" per band
+ index.html ──WebSocket──┴──► /ws?band=… ──┤   session in memory, server clock,
+                                           │   fetches Ultimate Guitar pages
+                                           └─ /api/bands/<band>/songs/<id> (preview)
+```
+
+* **Data:** songs, tempo settings, band name and admin key live only in the admin's
+  `localStorage`. A Durable Object keeps only the running session in memory. If it is evicted, it
+  asks the admin's browser to re-upload library and state.
+* **Bands and keys:** band id = `base32(sha256(adminKey))[:10]`. The worker checks admin rights by
+  re-hashing the key, so it needs no storage. Musicians know the band id but cannot derive the key.
+* **Ultimate Guitar:** browsers can't fetch UG pages (CORS), so the worker fetches them and parses
+  the embedded page data. You can also paste plain "chords above lyrics" text.
+
+### Clock sync (after [beatsync](https://github.com/freeman-jiang/beatsync))
+* NTP over WebSocket: `offset = ((t1−t0)+(t2−t3))/2`, `rtt = (t3−t0)−(t2−t1)`.
+* Coded probe pairs (Huygens): two probes sent 25 ms apart. A pair is dropped if the server saw a
+  different gap (±5 ms), which filters out queueing, TCP head-of-line blocking and GC pauses.
+* The client probes every 50 ms until it has 16 measurements, then every 2.5 s. It reconnects if
+  a probe gets no answer.
+* The offset comes from the minimum-RTT measurement of the last 16.
+* Every control action is scheduled for `now + max(400 ms, 1.5 × maxRTT + 200 ms)` (cap 3 s). All
+  devices apply it at exactly that server time.
+* Playback state is just an anchor (server time, beat, BPM). Each device computes scroll position
+  and clicks locally. Clicks are scheduled with the Web Audio API via `getOutputTimestamp()`, which
+  compensates output latency, plus a per-device offset.
+
+## Development
+
+```bash
+npm test                       # parser, session and band-id tests (Node 22+)
+npx wrangler dev               # local worker on http://localhost:8787
+npx serve web                  # web app; open it with ?server=localhost:8787
+npx wrangler deploy            # deploy the worker (needs `wrangler login`)
+```
+
+The web app deploys to GitHub Pages automatically on every push to `main` (see
+`.github/workflows/pages.yml`). The backend URL is configured in `web/config.js`.
+
+## Limitations
+
+* Every timed line gets the same number of beats. The admin corrects drift by tapping a line.
+* Clearing the admin's browser data deletes the band's library and admin key. Keep the admin link
+  somewhere safe.
+* Screen wake lock depends on the browser. If the screen turns off, set auto-lock to "never" for
+  the rehearsal.
+* Ultimate Guitar content is for personal use. Pro/Official tabs are not supported.

@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Session } from "../worker/src/session.js";
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+
+test("count-in, tempo change, seek and pause keep the position consistent", () => {
+  const t = 1_000_000;
+  const s = new Session(t);
+  s.load({ id: "x", units: 2, bpm: 120, beats_per_line: 4 }, t);
+  s.play(t);
+  near(s.anchor_time, t + 2000); // one bar count-in at 120 BPM
+  near(s.beatAt(t + 1000), 0); // counting in
+  near(s.beatAt(t + 3000), 2);
+  s.setBpm(60, t + 3000); // tempo change keeps the position
+  near(s.beatAt(t + 3000), 2);
+  near(s.beatAt(t + 4000), 3);
+  s.seekUnit(1, t + 5000);
+  near(s.beatAt(t + 5000), 4);
+  s.pause(t + 6000);
+  near(s.beatAt(t + 99999), 5);
+});
