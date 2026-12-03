@@ -29,6 +29,9 @@ right tempo, with a count-in and a metronome click, in sync on every device.
 Use **Copy admin link** to control the band from another device. The library is copied over from
 the running session.
 
+* ✎ next to a song opens it in an editor as plain "chords above lyrics" text (title and artist
+  too). Fix lyrics, move chords, add sections with `[Verse]`, then **Save**: the song is updated
+  for everyone, and its tempo and transpose settings are kept.
 * ☰ → *Band* → **Rename** changes the band name for everyone. Every admin browser stores the new
   name, so it also shows up under **All my bands** (`admin.html`).
 * The playback bar at the bottom can be hidden with **▾** and brought back with **▴ Playback**.
@@ -84,7 +87,7 @@ GitHub Pages (web/)                       Cloudflare Worker (worker/)
 ## Development
 
 ```bash
-npm test                       # parser, session and band-id tests (Node 22+)
+npm test                       # parser, song text, session and band-id tests (Node 22+)
 npx wrangler dev               # local worker on http://localhost:8787
 npx serve web                  # web app; open it with ?server=localhost:8787
 npx wrangler deploy            # deploy the worker (needs `wrangler login`)

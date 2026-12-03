@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Bandmate Admin</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body data-role="admin">
   <section id="setup" style="display:none">
@@ -66,7 +66,7 @@
         <button id="addText" class="btn">Add text</button>
       </details>
 
-      <h3>Library <span class="muted small">tap = go live · ↑↓ move · ✕ delete</span></h3>
+      <h3>Library <span class="muted small">tap = go live · ✎ edit · ↑↓ move · ✕ delete</span></h3>
       <ul id="library" class="library"></ul>
 
       <h3>Timing <span id="duration" class="muted small"></span></h3>
@@ -114,13 +114,24 @@
       <span id="pos" class="muted"></span>
     </div>
   </div>
+  <div id="editor" class="overlay" style="display:none">
+    <div class="editbox">
+      <h3>Edit song</h3>
+      <div class="row"><input id="edTitle" class="field" placeholder="Title"><input id="edArtist" class="field" placeholder="Artist"></div>
+      <textarea id="edText" class="field" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <p class="hint">Chord lines above lyric lines. [Verse], [Chorus] … start sections. Saving updates the
+        song for everyone; tempo and transpose settings are kept.</p>
+      <div class="row"><button id="edCancel" class="btn">Cancel</button><button id="edSave" class="btn primary">Save</button></div>
+    </div>
+  </div>
   <div id="toast"></div>
   <div id="fatal" class="overlay" style="display:none"><div><h2>😕</h2><p></p><p><a href="admin.html">My bands</a></p></div></div>
 
   <script src="vendor/qrcode.js"></script>
-  <script src="vendor/NoSleep.min.js?v=16"></script>
-  <script src="transpose.js?v=16"></script>
-  <script src="config.js?v=16"></script>
-  <script src="app.js?v=16"></script>
+  <script src="vendor/NoSleep.min.js?v=17"></script>
+  <script src="transpose.js?v=17"></script>
+  <script src="songtext.js?v=17"></script>
+  <script src="config.js?v=17"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>

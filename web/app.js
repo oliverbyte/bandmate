@@ -387,10 +387,13 @@
         down.onclick = () => send({ type: "move_song", id: s.id, dir: 1 });
         down.disabled = idx === library.length - 1;
         down.title = "Move down";
+        const edit = el("button", "btn mini", "✎");
+        edit.title = "Edit song";
+        edit.onclick = () => openEditor(s.id);
         const del = el("button", "btn mini", "✕");
         del.title = "Delete song";
         del.onclick = () => { if (confirm(`Delete "${s.title}" from the band's library?`)) send({ type: "remove_song", id: s.id }); };
-        li.append(up, down, del);
+        li.append(edit, up, down, del);
       } else {
         // Musicians pick the live song for everyone too (confirm while the band is playing).
         name.onclick = () => {
@@ -727,6 +730,9 @@
     saveCache(c);
   }
 
+  /** Is the stored copy of a song the version the server has (songs change when the admin edits them)? */
+  const sameVersion = (song, id) => (song.edited || 0) === (library.find((s) => s.id === id)?.v || 0);
+
   async function musicianMirrorLibrary() {
     const ids = library.map((s) => s.id);
     if (!ids.length) return; // an empty room is not a reason to forget the songs
@@ -736,7 +742,7 @@
     if (band.name) c.name = band.name;
     saveCache(c);
     for (const id of ids) {
-      if (localCache().songs[id]) continue;
+      if (localCache().songs[id] && sameVersion(localCache().songs[id], id)) continue;
       try { cacheSong(await api(`/api/bands/${encodeURIComponent(BAND)}/songs/${encodeURIComponent(id)}`)); } catch { /* next time */ }
     }
   }
@@ -791,6 +797,31 @@
     saveLib(lib);
   }
 
+  /** Song editor: the song as "chords above lyrics" text; saving re-parses it for everyone. */
+  async function openEditor(id) {
+    let song = localLib().songs[id];
+    if (!song || !sameVersion(song, id)) {
+      try {
+        song = await api(`/api/bands/${encodeURIComponent(BAND)}/songs/${encodeURIComponent(id)}`);
+        adminStoreSong(song);
+      } catch (e) {
+        if (!song) return toast("Could not load song: " + e.message);
+      }
+    }
+    $("#edTitle").value = song.title || "";
+    $("#edArtist").value = song.artist || "";
+    $("#edText").value = BandmateSongText.toText(song);
+    $("#editor").style.display = "flex";
+    $("#edText").focus();
+    $("#edText").setSelectionRange(0, 0);
+    $("#edText").scrollTop = 0;
+    $("#edSave").onclick = () => {
+      if (!$("#edText").value.trim()) return toast("The song is empty.");
+      send({ type: "edit_song", id, title: $("#edTitle").value, artist: $("#edArtist").value, text: $("#edText").value });
+      $("#editor").style.display = "none";
+    };
+  }
+
   /** Keep the band name in this browser (library + "All my bands"), e.g. after a rename. */
   function adminRememberName(name) {
     if (!name) return;
@@ -824,7 +855,7 @@
       saveLib(lib);
     }
     for (const id of serverIds) {
-      if (localLib().songs[id]) continue;
+      if (localLib().songs[id] && sameVersion(localLib().songs[id], id)) continue;
       try { adminStoreSong(await api(`/api/bands/${BAND}/songs/${encodeURIComponent(id)}`)); } catch { /* later */ }
     }
   }
@@ -948,6 +979,8 @@
     };
     setTransport(store.get("transport", true));
     $("#transportToggle").onclick = () => setTransport(document.body.classList.contains("transport-hidden"));
+
+    $("#edCancel").onclick = () => ($("#editor").style.display = "none");
 
     $("#copyAdmin").onclick = () =>
       navigator.clipboard?.writeText(adminLink(BAND, KEY)).then(() => toast("Admin link copied – keep it secret!", "info"));

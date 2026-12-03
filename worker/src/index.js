@@ -20,7 +20,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { Session } from "./session.js";
-import { SongError, decodeSongText, fetchUg, songFromText } from "./ug.js";
+import { SongError, buildSong, decodeSongText, fetchUg, songFromText } from "./ug.js";
 import { bandIdFor } from "./bandid.js";
 
 const BAND_RE = /^[a-z2-7]{10}$/;
@@ -168,7 +168,7 @@ export class BandRoom extends DurableObject {
     }
   }
   summaries() {
-    return [...this.songs.values()].map((s) => ({ id: s.id, title: s.title, artist: s.artist || "" }));
+    return [...this.songs.values()].map((s) => ({ id: s.id, title: s.title, artist: s.artist || "", v: s.edited || 0 }));
   }
   stateMsg(includeSong = false) {
     const msg = { type: "state", state: this.session.snapshot() };
@@ -408,6 +408,32 @@ export class BandRoom extends DurableObject {
           if (msg.activate || !s.song) {
             at = Date.now();
             s.load(song, at);
+            songChanged = true;
+          }
+          break;
+        }
+        case "edit_song": {
+          // The admin edited a song's text in the browser: re-parse it, keep id, source and settings.
+          const old = this.songs.get(String(msg.id));
+          if (!old) throw new SongError("Song is not in this band's library.");
+          const song = buildSong(String(msg.text || "").slice(0, 100_000), {
+            id: old.id,
+            title: String(msg.title || "").trim() || old.title,
+            artist: String(msg.artist ?? old.artist).trim(),
+            key: old.key,
+            capo: old.capo,
+            bpm: old.bpm,
+            source: old.source,
+          });
+          for (const k of ["beats_per_line", "beats_per_bar", "transpose"]) if (k in old) song[k] = old[k];
+          song.edited = Date.now(); // musicians re-download songs whose version changed
+          this.songs.set(song.id, song); // same key: keeps the library order
+          libraryChanged = true;
+          this.broadcast({ type: "song_data", song }, "admin");
+          if (s.song && s.song.id === song.id) {
+            s.song = song;
+            s.scroll_unit = Math.min(s.scroll_unit, song.units - 1);
+            if (s.anchor_beat > s.endBeat()) s.anchor_beat = s.endBeat();
             songChanged = true;
           }
           break;

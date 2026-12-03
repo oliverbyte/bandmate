@@ -173,6 +173,20 @@ body.previewing #focus { display: none; }
 .hint { color: var(--muted); font-size: 13px; }
 .overlay .field { max-width: 260px; text-align: center; font-size: 22px; margin: 8px auto 14px; display: block; }
 .overlay a { color: var(--section); }
+/* song editor */
+#editor { padding: 10px; }
+.editbox {
+  width: 100%; max-width: 900px; height: 100%; display: flex; flex-direction: column; gap: 6px;
+  text-align: left; background: var(--bar); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+}
+.editbox h3 { margin: 0; }
+.editbox .row { display: flex; gap: 8px; justify-content: flex-end; }
+#editor .field { max-width: none; text-align: left; font-size: 16px; margin: 0; }
+#edText {
+  flex: 1; min-height: 0; resize: none; white-space: pre; overflow: auto;
+  font-family: ui-monospace, Menlo, monospace; font-size: 16px; line-height: 1.35; /* 16px: no iOS zoom */
+}
+.editbox .hint { margin: 0; max-width: none; }
 #toast.info { background: #2e7d32; }
 .btn.danger { background: #7f1d1d; border-color: #b91c1c; }
 a.btn { text-decoration: none; display: inline-block; }
