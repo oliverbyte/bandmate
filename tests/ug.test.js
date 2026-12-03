@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canonicalUrl, isAllowedUrl, parseSheet, parseUgHtml, songFromText } from "../worker/src/ug.js";
+import { canonicalUrl, decodeEntities, decodeSongText, isAllowedUrl, parseSheet, parseUgHtml, songFromText } from "../worker/src/ug.js";
 
 const UG_SAMPLE = `Capo II
 
@@ -73,4 +73,21 @@ test("strips tracking parameters from UG links", () => {
     canonicalUrl("https://tabs.ultimate-guitar.com/tab/creedence-clearwater-revival/have-you-ever-seen-the-rain-chords-56479?_gl=1*ed5w2z*_up*MQ..#x"),
     "https://tabs.ultimate-guitar.com/tab/creedence-clearwater-revival/have-you-ever-seen-the-rain-chords-56479",
   );
+});
+
+test("decodes HTML entities (umlauts) before parsing UG content", async () => {
+  const content = "[tab][ch]Dm[/ch]          [ch]C[/ch]\r\nHass ist deine Attit&uuml;de, geht&rsquo;s[/tab]";
+  const store = { store: { page: { data: { tab: { id: 7, song_name: "Schrei nach Liebe", artist_name: "Die &Auml;rzte" }, tab_view: { wiki_tab: { content } } } } } };
+  const attr = JSON.stringify(store).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const song = await parseUgHtml(`<div class="js-store" data-content="${attr}"></div>`, "https://tabs.ultimate-guitar.com/tab/7");
+  const text = JSON.stringify(song.items);
+  assert.ok(text.includes("Attitüde"), text);
+  assert.ok(text.includes("geht’s"), text);
+  assert.ok(!/&[a-z]+;/.test(text), text);
+  assert.equal(song.artist, "Die Ärzte");
+  assert.equal(decodeEntities("&szlig;&#039;&#x41;&unknown;"), "ß'A&unknown;");
+  const old = { id: "ug-1", source: "https://x/?a=1&amp;b", items: [{ t: "pair", chunks: [{ c: "C", l: "Attit&uuml;de" }] }] };
+  decodeSongText(old);
+  assert.equal(old.items[0].chunks[0].l, "Attitüde");
+  assert.equal(old.source, "https://x/?a=1&amp;b");
 });

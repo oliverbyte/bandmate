@@ -695,6 +695,23 @@
   const localLib = () => store.get(libKey(), { name: "", songs: {}, current: null });
   const saveLib = (lib) => store.set(libKey(), lib);
 
+  /** One-time repair: older imports kept HTML entities from UG ("Attit&uuml;de"). */
+  function repairLibraryEntities() {
+    const lib = localLib();
+    const ENT = /&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/i;
+    if (!ENT.test(JSON.stringify(lib.songs))) return;
+    const ta = document.createElement("textarea"); // decodes entities without executing anything
+    const dec = (s) => (ENT.test(s) ? ((ta.innerHTML = s), ta.value) : s);
+    const walk = (v, k) => {
+      if (typeof v === "string") return k === "id" || k === "source" ? v : dec(v);
+      if (Array.isArray(v)) return v.map((x) => walk(x));
+      if (v && typeof v === "object") for (const key of Object.keys(v)) v[key] = walk(v[key], key);
+      return v;
+    };
+    walk(lib.songs);
+    saveLib(lib);
+  }
+
   function adminStoreSong(song) {
     const lib = localLib();
     lib.songs[song.id] = song;
@@ -923,6 +940,7 @@
       const all = store.get("bands", {});
       if (!all[BAND]) { all[BAND] = { id: BAND, name: localLib().name || BAND, key: KEY }; store.set("bands", all); }
       if (location.hash) history.replaceState(null, "", location.pathname + location.search); // hide key
+      repairLibraryEntities();
       band.name = localLib().name;
       initAdminControls();
       renderSong(null);

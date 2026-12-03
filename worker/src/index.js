@@ -19,7 +19,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { Session } from "./session.js";
-import { SongError, fetchUg, songFromText } from "./ug.js";
+import { SongError, decodeSongText, fetchUg, songFromText } from "./ug.js";
 import { bandIdFor } from "./bandid.js";
 
 const BAND_RE = /^[a-z2-7]{10}$/;
@@ -129,6 +129,7 @@ function validSong(song) {
   if (!song || typeof song !== "object" || !SONG_ID_RE.test(String(song.id || ""))) return null;
   if (!Array.isArray(song.items) || !Number.isInteger(song.units) || song.units < 1) return null;
   if (JSON.stringify(song).length > MAX_SONG_BYTES) return null;
+  decodeSongText(song); // songs imported before entity decoding was fixed
   song.title = String(song.title || "Untitled").slice(0, 120);
   song.artist = String(song.artist || "").slice(0, 120);
   return song;

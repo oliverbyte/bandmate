@@ -208,12 +208,42 @@ export function isAllowedUrl(url) {
   return (u.protocol === "https:" || u.protocol === "http:") && ALLOWED_HOSTS.some((h) => host === h || host.endsWith("." + h));
 }
 
-function unescapeHtml(s) {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|quot|amp|lt|gt|apos|#39);/gi, (_, e) => {
-    const lower = e.toLowerCase();
-    if (lower[0] === "#") return String.fromCodePoint(lower[1] === "x" ? parseInt(lower.slice(2), 16) : parseInt(lower.slice(1), 10));
-    return { quot: '"', amp: "&", lt: "<", gt: ">", apos: "'" }[lower];
+// Named HTML entities. UG stores lyrics with entities such as "Attit&uuml;de" or "geht&rsquo;s".
+const ENTITIES = { quot: '"', amp: "&", lt: "<", gt: ">", apos: "'" };
+// Latin-1 block U+00A0..U+00FF in code point order (umlauts, accents, ß, …)
+"nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml"
+  .split(" ")
+  .forEach((name, i) => (ENTITIES[name] = String.fromCharCode(0xa0 + i)));
+Object.assign(ENTITIES, {
+  OElig: "Œ", oelig: "œ", Scaron: "Š", scaron: "š", Yuml: "Ÿ", circ: "ˆ", tilde: "˜",
+  ensp: " ", emsp: " ", thinsp: " ", ndash: "–", mdash: "—", lsquo: "‘", rsquo: "’", sbquo: "‚",
+  ldquo: "“", rdquo: "”", bdquo: "„", dagger: "†", bull: "•", hellip: "…", prime: "′", Prime: "″",
+  lsaquo: "‹", rsaquo: "›", euro: "€", trade: "™", sharp: "♯", flat: "♭", natural: "♮",
+});
+
+/** Decode HTML entities (named and numeric). Unknown names are left as they are. */
+export function decodeEntities(s) {
+  if (typeof s !== "string" || !s.includes("&")) return s;
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (all, e) => {
+    if (e[0] === "#") {
+      const cp = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : all;
+    }
+    return ENTITIES[e] ?? all;
   });
+}
+
+/** Decode entities in every string of a stored song (repairs songs imported before the fix). */
+export function decodeSongText(song) {
+  const walk = (v, k) => {
+    if (typeof v === "string") return k === "id" || k === "source" ? v : decodeEntities(v);
+    if (Array.isArray(v)) return v.map((x) => walk(x));
+    if (v && typeof v === "object") {
+      for (const key of Object.keys(v)) v[key] = walk(v[key], key);
+    }
+    return v;
+  };
+  return walk(song);
 }
 
 export async function parseUgHtml(page, url) {
@@ -221,7 +251,7 @@ export async function parseUgHtml(page, url) {
   if (!m) throw new SongError("Page contains no song data (bot protection?). Paste the text instead.");
   let pdata;
   try {
-    pdata = JSON.parse(unescapeHtml(m[1])).store.page.data;
+    pdata = JSON.parse(decodeEntities(m[1])).store.page.data;
   } catch {
     throw new SongError("Song data on the page is unreadable.");
   }
@@ -231,10 +261,12 @@ export async function parseUgHtml(page, url) {
   if (!content) throw new SongError("No chord content found (Pro/Official tabs are not supported).");
   const meta = view.meta && !Array.isArray(view.meta) ? view.meta : {};
   const strum = (view.strummings || []).find((s) => s && s.bpm);
-  return buildSong(content, {
+  // The JSON strings still contain entities ("Attit&uuml;de"). Decode before parsing so chord
+  // columns line up with the visible characters.
+  return buildSong(decodeEntities(content), {
     id: tab.id ? `ug-${tab.id}` : "ug-" + (await shortHash(url)),
-    title: tab.song_name,
-    artist: tab.artist_name,
+    title: decodeEntities(tab.song_name),
+    artist: decodeEntities(tab.artist_name),
     key: tab.tonality_name || meta.tonality,
     capo: meta.capo,
     bpm: strum ? strum.bpm : null,
