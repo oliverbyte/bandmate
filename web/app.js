@@ -617,7 +617,19 @@
       btn.disabled = true;
       busy(true, "Fetching song from Ultimate Guitar …");
       try {
-        const song = await api("/api/ug", { method: "POST", body: JSON.stringify({ band: BAND, key: KEY, url }) });
+        // UG sometimes rate-limits Cloudflare (HTTP 429). Every retry is a fresh worker
+        // invocation, which may run on another machine with another egress IP.
+        let song;
+        for (let attempt = 1; ; attempt++) {
+          try {
+            song = await api("/api/ug", { method: "POST", body: JSON.stringify({ band: BAND, key: KEY, url }) });
+            break;
+          } catch (e) {
+            if (!/429|rate-limit/i.test(e.message) || attempt >= 4) throw e;
+            busy(true, `Ultimate Guitar is busy – retrying (${attempt}/3) …`);
+            await new Promise((r) => setTimeout(r, 1500 * attempt));
+          }
+        }
         send({ type: "add_song", song, activate: $("#activateNow").checked });
         $("#url").value = "";
         toast(`Added “${song.title}”`, "info");

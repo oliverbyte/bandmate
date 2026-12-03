@@ -93,7 +93,7 @@ async function fetchSongForAdmin(request) {
     return json({ detail: "Only band admins can add songs." }, 403);
   }
   try {
-    return json(await fetchUg(body.url));
+    return json(await fetchUg(body.url, { attempts: 2 })); // the browser retries with fresh invocations
   } catch (e) {
     if (!(e instanceof SongError)) console.error(e);
     return json({ detail: e instanceof SongError ? e.message : "Server error." }, 502);
