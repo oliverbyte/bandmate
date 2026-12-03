@@ -263,7 +263,10 @@ export class BandRoom extends DurableObject {
           let song;
           if (msg.type === "add_url") {
             this.send(ws, { type: "busy", message: "Fetching song from Ultimate Guitar …" });
-            song = await fetchUg(msg.url);
+            song = await fetchUg(msg.url, {
+              onRetry: (n, ms) =>
+                this.send(ws, { type: "busy", message: `Ultimate Guitar is busy – retrying in ${Math.round(ms / 1000)} s (${n}/3) …` }),
+            });
           } else {
             song = await songFromText(String(msg.text || "").slice(0, 100_000), {
               title: String(msg.title || "My song").slice(0, 120),

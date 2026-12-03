@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isAllowedUrl, parseSheet, parseUgHtml, songFromText } from "../worker/src/ug.js";
+import { canonicalUrl, isAllowedUrl, parseSheet, parseUgHtml, songFromText } from "../worker/src/ug.js";
 
 const UG_SAMPLE = `Capo II
 
@@ -66,4 +66,11 @@ test("only allows ultimate-guitar.com", () => {
   assert.equal(isAllowedUrl("https://evil.com/?ultimate-guitar.com"), false);
   assert.equal(isAllowedUrl("https://ultimate-guitar.com.evil.com/"), false);
   assert.equal(isAllowedUrl("file:///etc/passwd"), false);
+});
+
+test("strips tracking parameters from UG links", () => {
+  assert.equal(
+    canonicalUrl("https://tabs.ultimate-guitar.com/tab/creedence-clearwater-revival/have-you-ever-seen-the-rain-chords-56479?_gl=1*ed5w2z*_up*MQ..#x"),
+    "https://tabs.ultimate-guitar.com/tab/creedence-clearwater-revival/have-you-ever-seen-the-rain-chords-56479",
+  );
 });

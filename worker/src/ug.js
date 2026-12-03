@@ -242,26 +242,49 @@ export async function parseUgHtml(page, url) {
   });
 }
 
-export async function fetchUg(url) {
+/** Drop tracking parameters (?_gl=…, #…) – the song page is identified by its path. */
+export function canonicalUrl(url) {
+  const u = new URL(url);
+  return `https://${u.hostname.toLowerCase()}${u.pathname}`;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Fetch and parse a UG chord page. UG sometimes rate-limits requests from Cloudflare's network
+ * (HTTP 429), so 429/503 are retried with backoff. `onRetry(attempt, waitMs)` reports progress.
+ */
+export async function fetchUg(url, { onRetry = () => {}, attempts = 4 } = {}) {
   url = String(url || "").trim();
   if (!isAllowedUrl(url)) throw new SongError("Please provide a link from tabs.ultimate-guitar.com.");
+  url = canonicalUrl(url);
   const headers = {
     "User-Agent": USER_AGENT,
     Accept: "text/html,application/xhtml+xml",
     "Accept-Language": "en-US,en;q=0.9",
   };
   let resp;
-  let target = url;
-  try {
-    for (let hop = 0; hop < 5; hop++) {
-      resp = await fetch(target, { headers, redirect: "manual" });
-      if (resp.status < 300 || resp.status >= 400) break;
-      target = new URL(resp.headers.get("location") || "", target).toString();
-      if (!isAllowedUrl(target)) throw new SongError("Redirect to a foreign site rejected.");
+  for (let attempt = 1; ; attempt++) {
+    let target = url;
+    try {
+      for (let hop = 0; hop < 5; hop++) {
+        resp = await fetch(target, { headers, redirect: "manual" });
+        if (resp.status < 300 || resp.status >= 400) break;
+        target = new URL(resp.headers.get("location") || "", target).toString();
+        if (!isAllowedUrl(target)) throw new SongError("Redirect to a foreign site rejected.");
+      }
+    } catch (e) {
+      if (e instanceof SongError) throw e;
+      throw new SongError(`Download failed: ${e.message}`);
     }
-  } catch (e) {
-    if (e instanceof SongError) throw e;
-    throw new SongError(`Download failed: ${e.message}`);
+    if ((resp.status !== 429 && resp.status !== 503) || attempt >= attempts) break;
+    const retryAfter = Number(resp.headers.get("retry-after"));
+    const waitMs = Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1500 * attempt, 8000);
+    onRetry(attempt, waitMs);
+    await sleep(waitMs);
+  }
+  if (resp.status === 429) {
+    throw new SongError("Ultimate Guitar is rate-limiting right now (HTTP 429). Try again in a minute, or paste the text.");
   }
   if (resp.status !== 200) throw new SongError(`Ultimate Guitar responded with HTTP ${resp.status}.`);
   return parseUgHtml(await resp.text(), url);
