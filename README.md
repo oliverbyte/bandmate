@@ -34,6 +34,9 @@ the running session.
 * ☰ shows the band's songs. **Tap one to make it the live song for everyone** (you are asked to
   confirm while the band is playing). 👁 shows a song only on your phone while the live song keeps
   running; **Back to live** returns. Adding, deleting and playback stay with the admin.
+* Your phone keeps a copy of the band's songs. If the admin is offline and the session server has
+  forgotten the band (e.g. after everyone left), the first musician to join restores the library,
+  so the band can still pick songs and scroll together.
 * 🔊/🔇 toggles the click. *Aa* sets the font size and a click offset, e.g. for Bluetooth latency.
 * **Scrolling by hand scrolls for the whole band.** Tempo auto-scroll stops for everyone and every
   device follows the person scrolling, by line, so it works across screen sizes. Anyone can tap
@@ -51,8 +54,10 @@ GitHub Pages (web/)                       Cloudflare Worker (worker/)
 ```
 
 * **Data:** songs, tempo settings, band name and admin key live only in the admin's
-  `localStorage`. A Durable Object keeps only the running session in memory. If it is evicted, it
-  asks the admin's browser to re-upload library and state.
+  `localStorage`; musicians' browsers keep a copy of the songs. A Durable Object keeps only the
+  running session in memory. If it is evicted, it asks the next browser to re-upload library and
+  state: a musician's copy fills in while the admin is away, and the admin's library replaces it
+  as soon as the admin connects again.
 * **Bands and keys:** band id = `base32(sha256(adminKey))[:10]`. The worker checks admin rights by
   re-hashing the key, so it needs no storage. Musicians know the band id but cannot derive the key.
 * **Ultimate Guitar:** browsers can't fetch UG pages (CORS), so the worker fetches them and parses

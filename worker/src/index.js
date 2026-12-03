@@ -2,7 +2,8 @@
 //
 // The server is a stateless relay. All persistent data (songs, tempo settings, band name, admin
 // key) lives only in the admin's browser. The room keeps the running session in memory; if it
-// is evicted, it asks the admin's browser to re-send library + state ("resync").
+// is evicted, it asks a browser to re-send library + state ("resync"): the admin's browser is
+// authoritative; musicians keep a copy of the library so the band can go on without the admin.
 //
 // Bands are created in the admin's browser: band id = base32(sha256(admin_key))[:10]. The server
 // verifies an admin by re-hashing the key - no accounts, no storage. Musicians know the band id
@@ -141,7 +142,8 @@ export class BandRoom extends DurableObject {
     this.name = "";
     this.songs = new Map(); // insertion order = library order
     this.session = new Session();
-    this.fresh = true; // memory empty (new or evicted) -> ask admin for a resync
+    this.fresh = true; // library empty (new or evicted) -> ask the next browser for a resync
+    this.adminSynced = false; // library not yet confirmed by the admin's browser
   }
 
   // -- helpers
@@ -208,6 +210,7 @@ export class BandRoom extends DurableObject {
       this.songs = new Map();
       this.session = new Session();
       this.fresh = true;
+      this.adminSynced = false;
       return json({ ok: true });
     }
     const m = url.pathname.match(/^\/api\/bands\/[a-z2-7]{10}\/songs\/([A-Za-z0-9-]{1,64})$/);
@@ -223,8 +226,10 @@ export class BandRoom extends DurableObject {
     server.serializeAttachment({ role, rtt: 0, comp: 0 });
     this.send(server, { type: "hello", role, band: { name: this.name } });
     this.send(server, this.stateMsg(true));
+    // The admin's library always wins; musicians fill in a fresh room when the admin is away.
+    // (resync goes before "songs" so the admin browser doesn't mirror a musician's copy.)
+    if (role === "admin" ? !this.adminSynced : this.fresh) this.send(server, { type: "resync" });
     this.send(server, { type: "songs", songs: this.summaries() });
-    if (role === "admin" && this.fresh) this.send(server, { type: "resync" });
     this.broadcast(this.presence());
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -259,12 +264,13 @@ export class BandRoom extends DurableObject {
       this.handleScroll(ws, msg); // shared scrolling: allowed for every band member
       return;
     }
-    // Musicians may pick the live song for everyone; everything else is admin-only.
-    if (att.role !== "admin" && msg.type !== "select_song") {
+    // Musicians may pick the live song for everyone and restore a fresh room from their copy of
+    // the library; everything else is admin-only.
+    if (att.role !== "admin" && msg.type !== "select_song" && msg.type !== "sync") {
       this.send(ws, { type: "error", message: "Only the band admin can control playback." });
       return;
     }
-    await this.handleAdmin(ws, msg);
+    await this.handleAdmin(ws, msg, att.role);
   }
 
   /**
@@ -328,7 +334,7 @@ export class BandRoom extends DurableObject {
   }
 
   // -- admin actions
-  async handleAdmin(ws, msg) {
+  async handleAdmin(ws, msg, role = "admin") {
     const s = this.session;
     let songChanged = false;
     let libraryChanged = false;
@@ -336,22 +342,41 @@ export class BandRoom extends DurableObject {
     try {
       switch (msg.type) {
         case "sync": {
-          // Admin browser restores band name + library (+ live state) into a fresh room.
-          if (msg.name) this.name = String(msg.name).slice(0, 80);
-          for (const raw of Array.isArray(msg.songs) ? msg.songs : []) {
-            const song = validSong(raw);
-            if (song && !this.songs.has(song.id)) {
+          // A browser restores band name + library (+ live state) into a room that lost its memory.
+          const admin = role === "admin";
+          if (!admin && !this.fresh) break; // late musician copy: the room already has a library
+          const songs = (Array.isArray(msg.songs) ? msg.songs : []).map(validSong).filter(Boolean);
+          if (admin && this.songs.size) {
+            // Library was restored from a musician's copy: the admin's library replaces it.
+            this.songs = new Map();
+            libraryChanged = true;
+          }
+          for (const song of songs) {
+            if (!this.songs.has(song.id) && this.songs.size < MAX_SONGS_PER_BAND) {
               this.addSong(song);
               libraryChanged = true;
+            }
+          }
+          if (s.song) {
+            const keep = this.songs.get(s.song.id);
+            if (keep) {
+              songChanged = keep !== s.song; // same song, admin's version (tempo, transpose)
+              s.song = keep;
+            } else {
+              at = Date.now();
+              s.load(null, at);
+              songChanged = true;
             }
           }
           if (!s.song && this.songs.has(msg.current)) {
             at = Date.now();
             s.load(this.songs.get(msg.current), at);
-            if (msg.state && msg.state.song_id === msg.current) s.restore(s.song, msg.state);
+            if (admin && msg.state && msg.state.song_id === msg.current) s.restore(s.song, msg.state);
             songChanged = true;
           }
-          this.fresh = false;
+          if (msg.name && (admin || !this.name)) this.name = String(msg.name).slice(0, 80);
+          if (this.songs.size || admin) this.fresh = false;
+          if (admin) this.adminSynced = true;
           this.broadcast({ type: "band", band: { name: this.name } });
           break;
         }

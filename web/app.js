@@ -153,6 +153,7 @@
   let library = []; // [{id, title, artist}]
   let band = { id: BAND, name: "" };
   let firstSongsMsg = true;
+  let resyncPending = false; // server asked us to re-upload; ignore its (stale) next song list
 
   function connect() {
     if (fatal) return;
@@ -201,7 +202,11 @@
       case "presence":
         if ($("#people")) $("#people").textContent = `👥 ${m.musicians}`;
         break;
-      case "resync": if (ROLE === "admin") adminResync(); break;
+      case "resync":
+        resyncPending = true; // the next "songs" list is the room's old copy - don't mirror it
+        if (ROLE === "admin") adminResync();
+        else musicianResync();
+        break;
       case "state":
         if ("song" in m) {
           const changed = (liveSong && liveSong.id) !== (m.song && m.song.id);
@@ -216,12 +221,17 @@
           queue.sort((a, b) => a.effective_at - b.effective_at);
         }
         if (ROLE === "admin") adminMirrorState(m.state);
+        else if (m.song) cacheSong(m.song, true);
         renderLibrary();
         busy(false);
         break;
       case "songs":
         library = m.songs;
-        if (ROLE === "admin") adminMirrorLibrary(firstSongsMsg);
+        if (!resyncPending) {
+          if (ROLE === "admin") adminMirrorLibrary(firstSongsMsg);
+          else musicianMirrorLibrary();
+        }
+        resyncPending = false;
         firstSongsMsg = false;
         renderLibrary();
         break;
@@ -700,6 +710,41 @@
 
     // audio may only start after a user gesture
     document.addEventListener("pointerdown", initAudio);
+  }
+
+  // ------------------------------------------------------------------ musician copy of the library
+  // Musicians keep the band's songs in their browser, so they can restore a room whose memory was
+  // lost (e.g. everyone left) while the admin is offline. The admin's library still wins later.
+  const cacheKey = () => "cache." + BAND;
+  const localCache = () => store.get(cacheKey(), { name: "", songs: {}, order: [], current: null });
+  const saveCache = (c) => store.set(cacheKey(), c);
+
+  function cacheSong(song, live = false) {
+    const c = localCache();
+    c.songs[song.id] = song;
+    if (live) c.current = song.id;
+    saveCache(c);
+  }
+
+  async function musicianMirrorLibrary() {
+    const ids = library.map((s) => s.id);
+    if (!ids.length) return; // an empty room is not a reason to forget the songs
+    const c = localCache();
+    c.order = ids;
+    for (const id of Object.keys(c.songs)) if (!ids.includes(id)) delete c.songs[id];
+    if (band.name) c.name = band.name;
+    saveCache(c);
+    for (const id of ids) {
+      if (localCache().songs[id]) continue;
+      try { cacheSong(await api(`/api/bands/${encodeURIComponent(BAND)}/songs/${encodeURIComponent(id)}`)); } catch { /* next time */ }
+    }
+  }
+
+  function musicianResync() {
+    const c = localCache();
+    const songs = c.order.map((id) => c.songs[id]).filter(Boolean);
+    if (!songs.length) return;
+    send({ type: "sync", name: c.name, songs, current: c.current });
   }
 
   // ------------------------------------------------------------------ admin
