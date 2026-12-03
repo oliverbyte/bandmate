@@ -381,7 +381,19 @@
         del.onclick = () => { if (confirm(`Delete "${s.title}" from the band's library?`)) send({ type: "remove_song", id: s.id }); };
         li.append(up, down, del);
       } else {
-        name.onclick = () => openPreview(s.id);
+        // Musicians pick the live song for everyone too (confirm while the band is playing).
+        name.onclick = () => {
+          if (s.id === liveId) return closePreview();
+          if (latestState()?.playing && !confirm(`Switch everyone to "${s.title}"?`)) return;
+          $("#drawer").classList.remove("open");
+          preview = null;
+          send({ type: "select_song", id: s.id });
+        };
+        name.title = "Make this the live song for everyone";
+        const look = el("button", "btn mini", "👁");
+        look.title = "Just look at it (only on this phone)";
+        look.onclick = () => openPreview(s.id);
+        li.append(look);
       }
       list.append(li);
     });

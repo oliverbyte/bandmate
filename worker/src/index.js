@@ -259,7 +259,8 @@ export class BandRoom extends DurableObject {
       this.handleScroll(ws, msg); // shared scrolling: allowed for every band member
       return;
     }
-    if (att.role !== "admin") {
+    // Musicians may pick the live song for everyone; everything else is admin-only.
+    if (att.role !== "admin" && msg.type !== "select_song") {
       this.send(ws, { type: "error", message: "Only the band admin can control playback." });
       return;
     }

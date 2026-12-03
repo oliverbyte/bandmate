@@ -31,8 +31,9 @@ the running session.
 
 ### As musician
 * Open the link from your admin and tap **Join the session**. This also unlocks the click sound.
-* ☰ shows the band's songs. Tap one to look at it while the live song keeps running, then tap
-  **Back to live** to return.
+* ☰ shows the band's songs. **Tap one to make it the live song for everyone** (you are asked to
+  confirm while the band is playing). 👁 shows a song only on your phone while the live song keeps
+  running; **Back to live** returns. Adding, deleting and playback stay with the admin.
 * 🔊/🔇 toggles the click. *Aa* sets the font size and a click offset, e.g. for Bluetooth latency.
 * **Scrolling by hand scrolls for the whole band.** Tempo auto-scroll stops for everyone and every
   device follows the person scrolling, by line, so it works across screen sizes. Anyone can tap
