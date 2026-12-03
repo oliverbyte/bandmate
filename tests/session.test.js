@@ -20,3 +20,15 @@ test("count-in, tempo change, seek and pause keep the position consistent", () =
   s.pause(t + 6000);
   near(s.beatAt(t + 99999), 5);
 });
+
+test("transpose is part of the state, clamped and loaded per song", () => {
+  const s = new Session(0);
+  s.load({ id: "x", units: 2, transpose: 3 }, 0);
+  assert.equal(s.snapshot().transpose, 3);
+  s.setTranspose(14);
+  assert.equal(s.transpose, 11);
+  s.setTranspose(-2.4);
+  assert.equal(s.transpose, -2);
+  s.load({ id: "y", units: 2 }, 0);
+  assert.equal(s.transpose, 0);
+});

@@ -336,7 +336,7 @@ export class BandRoom extends DurableObject {
             });
           }
           const old = this.songs.get(song.id);
-          if (old) for (const k of ["bpm", "beats_per_line", "beats_per_bar"]) if (k in old) song[k] = old[k];
+          if (old) for (const k of ["bpm", "beats_per_line", "beats_per_bar", "transpose"]) if (k in old) song[k] = old[k];
           this.addSong(song);
           libraryChanged = true;
           this.broadcast({ type: "song_data", song }, "admin");
@@ -395,14 +395,21 @@ export class BandRoom extends DurableObject {
           break;
         case "set_bpm":
         case "set_bpl":
-        case "set_bpb": {
+        case "set_bpb":
+        case "set_transpose": {
           const song = s.needSong();
           const v = num(msg.value);
           if (msg.type === "set_bpm") s.setBpm(v, at);
           else if (msg.type === "set_bpl") s.setBeatsPerLine(v, at);
-          else s.setBeatsPerBar(v);
-          // remember tempo settings with the song (admin browsers mirror this from the state)
-          Object.assign(song, { bpm: s.bpm, beats_per_line: s.beats_per_line, beats_per_bar: s.beats_per_bar });
+          else if (msg.type === "set_bpb") s.setBeatsPerBar(v);
+          else s.setTranspose(v);
+          // remember settings with the song (admin browsers mirror this from the state)
+          Object.assign(song, {
+            bpm: s.bpm,
+            beats_per_line: s.beats_per_line,
+            beats_per_bar: s.beats_per_bar,
+            transpose: s.transpose,
+          });
           break;
         }
         default:

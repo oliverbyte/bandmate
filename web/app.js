@@ -25,6 +25,7 @@
     return e;
   };
   const mod = (a, n) => ((a % n) + n) % n;
+  const T = globalThis.BandmateTranspose;
   const store = {
     get: (k, d) => {
       try { const v = localStorage.getItem("bm." + k); return v === null ? d : JSON.parse(v); } catch { return d; }
@@ -267,10 +268,7 @@
     }
     const head = el("div", "songhead");
     head.append(el("h1", null, song.title), el("div", "artist", song.artist));
-    const meta = [];
-    if (song.key) meta.push(`Key ${song.key}`);
-    if (song.capo) meta.push(`Capo ${song.capo}`);
-    head.append(el("div", "meta", meta.join(" · ")));
+    head.append(el("div", "meta"));
     sheet.append(head);
 
     for (const it of song.items) {
@@ -285,13 +283,13 @@
             if (!c.c) { node.append(document.createTextNode(c.l)); continue; }
             const [, head, tail] = c.l.match(/^(\s*\S*)([\s\S]*)$/);
             const chunk = el("span", "chunk");
-            chunk.append(el("span", "ch", c.c), el("span", "ly", head || " "));
+            chunk.append(chordEl(c.c), el("span", "ly", head || " "));
             node.append(chunk, document.createTextNode(tail));
           }
           break;
         case "chords":
           node = el("div", "line chords");
-          for (const s of it.segs) node.append(s.c ? el("span", "ch", s.c) : document.createTextNode(s.s));
+          for (const s of it.segs) node.append(s.c ? chordEl(s.c) : document.createTextNode(s.s));
           break;
         case "tab": node = el("pre", "line tab", it.lines.join("\n")); break;
         case "text": node = el("div", "line text", it.text); break;
@@ -304,7 +302,41 @@
       sheet.append(node);
     }
     applyFontSize();
+    applyTranspose();
     if (preview) window.scrollTo(0, 0);
+  }
+
+  // ---- transposition (set by the admin, part of the synced state)
+  let shownTranspose = 0;
+  function chordEl(name) {
+    const e = el("span", "ch", name);
+    e.dataset.c = name;
+    return e;
+  }
+  /** Transposition for the song on screen: live state for the live song, stored value for previews. */
+  function transposeFor(song) {
+    if (!song) return 0;
+    if (!preview && state && state.song_id === song.id) return state.transpose || 0;
+    return song.transpose || 0;
+  }
+  function songKeyGuess(song) {
+    if (song.key) return song.key;
+    const first = sheet.querySelector(".ch[data-c]");
+    return first ? first.dataset.c : "";
+  }
+  function applyTranspose() {
+    if (!shown) return;
+    const st = transposeFor(shown);
+    shownTranspose = st;
+    const flats = T.useFlats(songKeyGuess(shown), st);
+    for (const e of sheet.querySelectorAll(".ch[data-c]")) e.textContent = T.chord(e.dataset.c, st, flats);
+    const meta = [];
+    if (shown.key) meta.push(st ? `Key ${shown.key} → ${T.key(shown.key, st)} (${st > 0 ? "+" : ""}${st})` : `Key ${shown.key}`);
+    else if (st) meta.push(`Transposed ${st > 0 ? "+" : ""}${st}`);
+    if (shown.capo) meta.push(`Capo ${shown.capo}`);
+    const m = sheet.querySelector(".songhead .meta");
+    if (m) m.textContent = meta.join(" · ");
+    measure();
   }
 
   function measure() {
@@ -397,6 +429,7 @@
       countEl.style.display = "none";
     }
     if (ROLE === "admin") adminFrame(s);
+    if (shown && transposeFor(shown) !== shownTranspose) applyTranspose();
 
     if (preview || !shown || !unitEls.length || shown.id !== s.song_id) return;
     const n = unitEls.length;
@@ -615,7 +648,11 @@
     lib.current = st.song_id;
     lib.state = st;
     const song = lib.songs[st.song_id];
-    if (song) Object.assign(song, { bpm: st.bpm, beats_per_line: st.beats_per_line, beats_per_bar: st.beats_per_bar });
+    if (song) {
+      Object.assign(song, {
+        bpm: st.bpm, beats_per_line: st.beats_per_line, beats_per_bar: st.beats_per_bar, transpose: st.transpose || 0,
+      });
+    }
     if (band.name) lib.name = band.name;
     saveLib(lib);
   }
@@ -658,6 +695,7 @@
     setIfIdle($("#bpmInput"), Math.round(s.bpm));
     setIfIdle($("#bplInput"), s.beats_per_line);
     setIfIdle($("#bpbInput"), s.beats_per_bar);
+    $("#trVal").textContent = T.label(latestState().transpose || 0, liveSong && liveSong.key);
     const secs = (s.units * s.beats_per_line * 60) / s.bpm;
     $("#duration").textContent = s.units ? `≈ ${Math.floor(secs / 60)}:${String(Math.round(secs % 60)).padStart(2, "0")} min` : "";
   }
@@ -708,6 +746,10 @@
     $("#bpmInput").onchange = (e) => send({ type: "set_bpm", value: e.target.value });
     $("#bplInput").onchange = (e) => send({ type: "set_bpl", value: e.target.value });
     $("#bpbInput").onchange = (e) => send({ type: "set_bpb", value: e.target.value });
+    const transposeBy = (d) => send({ type: "set_transpose", value: Math.max(-11, Math.min(11, (latestState().transpose || 0) + d)) });
+    $("#trDown").onclick = () => transposeBy(-1);
+    $("#trUp").onclick = () => transposeBy(1);
+    $("#trVal").onclick = () => send({ type: "set_transpose", value: 0 });
 
     let taps = [];
     $("#tapBtn").onclick = () => {

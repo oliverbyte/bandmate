@@ -14,6 +14,7 @@ export class Session {
     this.bpm = 100;
     this.beats_per_line = 8;
     this.beats_per_bar = 4;
+    this.transpose = 0; // semitones, applied to all chords on every device
     this.effective_at = now;
     this.rev = 0;
   }
@@ -42,6 +43,7 @@ export class Session {
       bpm: this.bpm,
       beats_per_line: this.beats_per_line,
       beats_per_bar: this.beats_per_bar,
+      transpose: this.transpose,
       effective_at: this.effective_at,
       rev: this.rev,
     };
@@ -50,7 +52,7 @@ export class Session {
   /** Restore a snapshot (e.g. sent by the admin browser after the server lost its memory). */
   restore(song, snap) {
     this.song = song;
-    for (const k of ["playing", "anchor_time", "anchor_beat", "bpm", "beats_per_line", "beats_per_bar"]) {
+    for (const k of ["playing", "anchor_time", "anchor_beat", "bpm", "beats_per_line", "beats_per_bar", "transpose"]) {
       if (snap[k] !== undefined) this[k] = snap[k];
     }
   }
@@ -64,6 +66,7 @@ export class Session {
     this.bpm = Number(s.bpm) || 100;
     this.beats_per_line = Number(s.beats_per_line) || 8;
     this.beats_per_bar = Number(s.beats_per_bar) || 4;
+    this.transpose = Number(s.transpose) || 0;
   }
 
   play(at) {
@@ -113,5 +116,9 @@ export class Session {
 
   setBeatsPerBar(bpb) {
     this.beats_per_bar = Math.round(clamp(bpb, 1, 16));
+  }
+
+  setTranspose(semitones) {
+    this.transpose = Math.round(clamp(semitones, -11, 11));
   }
 }

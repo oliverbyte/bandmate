@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Bandmate Admin</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body data-role="admin">
   <section id="setup" style="display:none">
@@ -72,6 +72,10 @@
       <div class="row"><label>Tempo (BPM)</label><input id="bpmInput" class="field" type="number" min="20" max="300"><button id="tapBtn" class="btn">Tap</button></div>
       <div class="row"><label>Beats per line</label><input id="bplInput" class="field" type="number" min="1" max="64" step="1"></div>
       <div class="row"><label>Beats per bar</label><input id="bpbInput" class="field" type="number" min="1" max="16" step="1"></div>
+      <div class="row"><label>Transpose<br><span class="muted small">for everyone · tap value to reset</span></label>
+        <button id="trDown" class="btn" title="Down a semitone">−</button>
+        <button id="trVal" class="btn trval" title="Reset to original key">0</button>
+        <button id="trUp" class="btn" title="Up a semitone">+</button></div>
       <p class="hint">Scroll speed = BPM ÷ beats per line. If the band drifts, tap the line you are at –
         every musician jumps there in sync. Tempo settings are stored per song.</p>
 
@@ -109,7 +113,8 @@
   <div id="fatal" class="overlay" style="display:none"><div><h2>😕</h2><p></p><p><a href="admin.html">My bands</a></p></div></div>
 
   <script src="vendor/qrcode.js"></script>
-  <script src="config.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="transpose.js?v=8"></script>
+  <script src="config.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

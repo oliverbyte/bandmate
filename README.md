@@ -21,8 +21,10 @@ right tempo, with a count-in and a metronome click, in sync on every device.
    count-in.
 5. Use ⏮ / −1 / +1 / tempo −+ / Tap tempo. If the band drifts, **tap the line you are at**: every
    device jumps there in sync.
-6. *Beats per line* sets how long each lyric line stays (default 8 = two 4/4 bars). Tempo settings
-   are stored per song.
+6. *Beats per line* sets how long each lyric line stays (default 8 = two 4/4 bars).
+7. *Transpose* (☰ → Timing) shifts all chords for everyone in semitones. Slash chords are included,
+   and sharps or flats are chosen to suit the new key. Tap the value to reset.
+   Tempo and transpose settings are stored per song.
 
 Use **Copy admin link** to control the band from another device. The library is copied over from
 the running session.

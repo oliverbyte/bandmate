@@ -171,3 +171,4 @@ a.btn { text-decoration: none; display: inline-block; }
 #myBands li { padding-right: 4px; }
 .btn.blocked { border-color: #f9a825; animation: pulse 1s infinite; }
 @keyframes pulse { 50% { background: #5a4300; } }
+.btn.trval { min-width: 84px; font-weight: 700; }
