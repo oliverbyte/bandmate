@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Bandmate Admin</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body data-role="admin">
   <section id="setup" style="display:none">
@@ -46,6 +46,7 @@
     <div id="settings" class="pop">
       <div class="row"><label>Font size</label>
         <button class="btn" id="fsDown">A−</button><button class="btn" id="fsUp">A+</button></div>
+      <div class="row"><label>Keep screen on</label><span id="awake" class="muted small">–</span></div>
       <div class="row"><label>Click offset</label>
         <button class="btn" id="nudgeDown">−</button><span id="nudgeVal">0 ms</span><button class="btn" id="nudgeUp">+</button></div>
     </div>
@@ -113,8 +114,9 @@
   <div id="fatal" class="overlay" style="display:none"><div><h2>😕</h2><p></p><p><a href="admin.html">My bands</a></p></div></div>
 
   <script src="vendor/qrcode.js"></script>
-  <script src="transpose.js?v=8"></script>
-  <script src="config.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="vendor/NoSleep.min.js?v=9"></script>
+  <script src="transpose.js?v=9"></script>
+  <script src="config.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

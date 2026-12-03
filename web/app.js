@@ -561,16 +561,30 @@
   setInterval(scheduleClicks, 25);
 
   // ------------------------------------------------------------------ misc UI
-  let wakeLock = null;
-  async function requestWakeLock() {
-    try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch { /* ignore */ }
+  // Keep the screen on for the whole session. NoSleep uses the Screen Wake Lock API where
+  // available and falls back to a tiny looping, muted, invisible video (older iOS/Android).
+  // The first enable() must happen inside a user gesture, so every tap re-arms it if needed.
+  const noSleep = window.NoSleep ? new window.NoSleep() : null;
+  let awakeWanted = false;
+  function keepAwake() {
+    awakeWanted = true;
+    if (noSleep && !noSleep.isEnabled) Promise.resolve(noSleep.enable()).catch(() => {});
   }
+  const isAwake = () => !!(noSleep && noSleep.isEnabled);
+  document.addEventListener("pointerdown", keepAwake);
   let resumeTried = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
-    if (wakeLock) requestWakeLock();
+    if (awakeWanted) keepAwake(); // the wake lock is dropped whenever the page is hidden
     if (actx && actx.state !== "running") actx.resume().catch(() => {});
   });
+  setInterval(() => {
+    const e = $("#awake");
+    if (e) {
+      e.textContent = isAwake() ? "on ✓" : "off – tap anywhere";
+      e.classList.toggle("warn", !isAwake());
+    }
+  }, 1000);
 
   function setConn(st) {
     $("#conn").className = "dot " + st;
@@ -874,7 +888,7 @@
   } else {
     $("#startBtn").onclick = () => {
       initAudio();
-      requestWakeLock();
+      keepAwake();
       $("#start").style.display = "none";
       if (actx && clickOn) playClick(actx.currentTime + 0.05, true); // test click: "sound works"
     };
