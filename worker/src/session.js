@@ -15,6 +15,10 @@ export class Session {
     this.beats_per_line = 8;
     this.beats_per_bar = 4;
     this.transpose = 0; // semitones, applied to all chords on every device
+    // Shared manual scrolling: once anyone scrolls by hand, tempo auto-scroll is off for everyone
+    // and all devices show `scroll_unit` (line index + fraction) until someone resumes auto-scroll.
+    this.manual = false;
+    this.scroll_unit = 0;
     this.effective_at = now;
     this.rev = 0;
   }
@@ -44,6 +48,8 @@ export class Session {
       beats_per_line: this.beats_per_line,
       beats_per_bar: this.beats_per_bar,
       transpose: this.transpose,
+      manual: this.manual,
+      scroll_unit: this.scroll_unit,
       effective_at: this.effective_at,
       rev: this.rev,
     };
@@ -52,7 +58,7 @@ export class Session {
   /** Restore a snapshot (e.g. sent by the admin browser after the server lost its memory). */
   restore(song, snap) {
     this.song = song;
-    for (const k of ["playing", "anchor_time", "anchor_beat", "bpm", "beats_per_line", "beats_per_bar", "transpose"]) {
+    for (const k of ["playing", "anchor_time", "anchor_beat", "bpm", "beats_per_line", "beats_per_bar", "transpose", "manual", "scroll_unit"]) {
       if (snap[k] !== undefined) this[k] = snap[k];
     }
   }
@@ -67,11 +73,14 @@ export class Session {
     this.beats_per_line = Number(s.beats_per_line) || 8;
     this.beats_per_bar = Number(s.beats_per_bar) || 4;
     this.transpose = Number(s.transpose) || 0;
+    this.manual = false;
+    this.scroll_unit = 0;
   }
 
   play(at) {
     this.needSong();
     if (this.playing) return;
+    if (this.manual) this.resumeAuto(at);
     if (this.anchor_beat >= this.endBeat()) this.anchor_beat = 0;
     this.anchor_beat = Math.round(this.anchor_beat);
     this.anchor_time = at + (this.beats_per_bar * 60000) / this.bpm; // one bar count-in
@@ -87,8 +96,26 @@ export class Session {
 
   seekUnit(unit, at) {
     const song = this.needSong();
+    this.manual = false;
     this.anchor_beat = clamp(unit, 0, song.units - 1) * this.beats_per_line;
     this.anchor_time = at; // continues right from `at` (no count-in)
+  }
+
+  /** Someone scrolls by hand: returns true if this switched everyone into manual mode. */
+  scrollTo(unit) {
+    const song = this.needSong();
+    this.scroll_unit = clamp(unit, 0, song.units - 1);
+    if (this.manual) return false;
+    this.manual = true;
+    return true;
+  }
+
+  /** Back to tempo auto-scroll, continuing from the line everyone scrolled to. */
+  resumeAuto(at) {
+    if (!this.manual) return;
+    this.manual = false;
+    this.anchor_beat = this.scroll_unit * this.beats_per_line;
+    this.anchor_time = at;
   }
 
   nudge(delta, at) {

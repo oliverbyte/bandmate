@@ -184,7 +184,7 @@
   let outbox = []; // admin actions issued while (re)connecting
   function send(obj) {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
-    else if (obj.type !== "ntp") outbox.push(obj);
+    else if (obj.type !== "ntp" && obj.type !== "scroll") outbox.push(obj);
   }
 
   function handle(m) {
@@ -194,6 +194,9 @@
       case "band":
         band = { ...band, name: m.band.name || band.name };
         updateTitle();
+        break;
+      case "scroll":
+        if (!localScrolling()) sharedUnit = m.unit;
         break;
       case "presence":
         if ($("#people")) $("#people").textContent = `👥 ${m.musicians}`;
@@ -208,6 +211,7 @@
           if (preview && changed) toast(`Live song is now: ${liveSong ? liveSong.title : "–"}`, "info");
           if (!preview) renderSong(liveSong);
         } else {
+          if (m.state.manual && !localScrolling()) sharedUnit = m.state.scroll_unit;
           queue.push(m.state);
           queue.sort((a, b) => a.effective_at - b.effective_at);
         }
@@ -401,9 +405,46 @@
 
   // ------------------------------------------------------------------ follow + visuals
   let scrollPos = 0;
-  let manualUntil = 0;
-  const pauseFollow = () => { manualUntil = performance.now() + 4000; };
-  ["touchstart", "wheel", "keydown"].forEach((ev) => window.addEventListener(ev, pauseFollow, { passive: true }));
+  // Shared manual scrolling: when anyone scrolls by hand, tempo auto-scroll stops for everyone
+  // and all devices show that person's position (as line index + fraction, so it works across
+  // screen sizes). "Auto-scroll for everyone" resumes tempo scrolling from there.
+  const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+  let lastLocalInput = -1e9; // performance.now() of this user's last scroll gesture
+  let sharedUnit = null; // shared manual position (from others, or our own last one)
+  let lastSent = 0;
+  let sendTimer = null;
+  const localScrolling = () => performance.now() - lastLocalInput < 1500; // incl. momentum scrolling
+
+  function onManualInput(e) {
+    if (e.type === "keydown" && !SCROLL_KEYS.has(e.key)) return;
+    if (e.target.closest && e.target.closest("#drawer, .pop, .overlay")) return; // scrolling a menu
+    if (preview || !liveSong || !shown || shown.id !== liveSong.id) return;
+    lastLocalInput = performance.now();
+  }
+  ["touchmove", "wheel", "keydown"].forEach((ev) => window.addEventListener(ev, onManualInput, { passive: true }));
+
+  /** Line position (index + fraction) currently at the focus line of this screen. */
+  function unitAtFocus() {
+    const y = window.scrollY + window.innerHeight * FOCUS;
+    const n = unitTops.length;
+    if (!n || y <= unitTops[0]) return 0;
+    for (let i = 0; i < n; i++) {
+      const next = i + 1 < n ? unitTops[i + 1] : unitTops[i] + unitEls[i].offsetHeight;
+      if (y < next) return i + Math.min(1, (y - unitTops[i]) / Math.max(1, next - unitTops[i]));
+    }
+    return n - 1;
+  }
+  window.addEventListener("scroll", () => {
+    if (!localScrolling() || preview || !state || !unitEls.length) return;
+    const push = () => {
+      sendTimer = null;
+      lastSent = performance.now();
+      sharedUnit = unitAtFocus();
+      send({ type: "scroll", unit: sharedUnit });
+    };
+    if (performance.now() - lastSent > 80) push();
+    else if (!sendTimer) sendTimer = setTimeout(push, 80);
+  }, { passive: true });
 
   function frame() {
     requestAnimationFrame(frame);
@@ -430,17 +471,20 @@
     }
     if (ROLE === "admin") adminFrame(s);
     if (shown && transposeFor(shown) !== shownTranspose) applyTranspose();
+    $("#followBtn").style.display = s.manual && !preview && s.song_id ? "block" : "none";
 
     if (preview || !shown || !unitEls.length || shown.id !== s.song_id) return;
     const n = unitEls.length;
-    const p = Math.max(0, beatAt(s, t) / s.beats_per_line);
+    const p = s.manual
+      ? Math.max(0, sharedUnit ?? s.scroll_unit ?? 0)
+      : Math.max(0, beatAt(s, t) / s.beats_per_line);
     const i = Math.min(Math.floor(p), n - 1);
     const frac = Math.min(1, p - i);
     if (!unitTops.length) measure();
     const y0 = unitTops[i];
     const y1 = i + 1 < n ? unitTops[i + 1] : y0 + unitEls[i].offsetHeight;
     const target = Math.max(0, y0 + (y1 - y0) * frac - window.innerHeight * FOCUS);
-    if (performance.now() > manualUntil) {
+    if (!localScrolling()) {
       scrollPos += (target - scrollPos) * 0.2;
       if (Math.abs(target - scrollPos) < 0.5) scrollPos = target;
       window.scrollTo(0, scrollPos);
@@ -640,6 +684,7 @@
     $("#nudgeUp").onclick = () => { nudgeMs += 10; store.set("nudge", nudgeMs); renderNudge(); };
     renderNudge();
     $("#backLive") && ($("#backLive").onclick = closePreview);
+    $("#followBtn").onclick = () => send({ type: "follow", unit: sharedUnit });
 
     // audio may only start after a user gesture
     document.addEventListener("pointerdown", initAudio);

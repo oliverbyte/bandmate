@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <title>Bandmate</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body data-role="musician">
   <div id="topbar">
@@ -37,6 +37,7 @@
     <ul id="library" class="library"></ul>
   </aside>
 
+  <button id="followBtn" class="btn primary">▶ Auto-scroll for everyone</button>
   <div id="previewBar">Preview – not live <button class="btn" id="backLive">Back to live</button></div>
   <div id="focus"></div>
   <main id="sheet"></main>
@@ -49,7 +50,7 @@
       <p>Lyrics, chords and click follow the band admin in real time. Just play along.</p>
       <button id="startBtn" class="btn big primary">Join the session</button>
       <p class="small">Your screen stays on while Bandmate is open.<br>
-        Scrolling yourself pauses the auto-follow for a few seconds.<br>
+        Scrolling by hand scrolls for the whole band – tap “Auto-scroll for everyone” to go back to tempo scrolling.<br>
         You should hear a short click when you join – if not, turn up the media volume.</p>
     </div>
   </div>
@@ -66,9 +67,9 @@
 
   <div id="fatal" class="overlay" style="display:none"><div><h2>😕</h2><p></p></div></div>
 
-  <script src="vendor/NoSleep.min.js?v=9"></script>
-  <script src="transpose.js?v=9"></script>
-  <script src="config.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="vendor/NoSleep.min.js?v=11"></script>
+  <script src="transpose.js?v=11"></script>
+  <script src="config.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

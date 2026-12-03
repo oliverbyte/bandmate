@@ -254,11 +254,49 @@ export class BandRoom extends DurableObject {
       this.autoStop();
       return;
     }
+    if (msg.type === "scroll" || msg.type === "follow") {
+      this.handleScroll(ws, msg); // shared scrolling: allowed for every band member
+      return;
+    }
     if (att.role !== "admin") {
       this.send(ws, { type: "error", message: "Only the band admin can control playback." });
       return;
     }
     await this.handleAdmin(ws, msg);
+  }
+
+  /**
+   * Shared manual scrolling. The first manual scroll switches everyone to manual mode (state
+   * broadcast); further positions go out as lightweight "scroll" messages to everyone else.
+   * "follow" switches everyone back to tempo auto-scroll from the shared position.
+   */
+  handleScroll(ws, msg) {
+    const s = this.session;
+    if (!s.song) return;
+    const unit = Number(msg.unit);
+    if (msg.type === "scroll") {
+      if (!Number.isFinite(unit)) return;
+      if (!s.scrollTo(unit)) {
+        const data = JSON.stringify({ type: "scroll", unit: s.scroll_unit });
+        for (const other of this.sockets()) {
+          if (other === ws) continue;
+          try {
+            other.send(data);
+          } catch {
+            /* closed */
+          }
+        }
+        return;
+      }
+      s.effective_at = Date.now();
+    } else {
+      if (!s.manual) return;
+      if (Number.isFinite(unit)) s.scroll_unit = Math.max(0, Math.min(unit, s.song.units - 1));
+      s.effective_at = this.scheduleAt();
+      s.resumeAuto(s.effective_at);
+    }
+    s.rev++;
+    this.broadcast(this.stateMsg());
   }
 
   async webSocketClose(ws, code) {

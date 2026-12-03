@@ -172,3 +172,9 @@ a.btn { text-decoration: none; display: inline-block; }
 .btn.blocked { border-color: #f9a825; animation: pulse 1s infinite; }
 @keyframes pulse { 50% { background: #5a4300; } }
 .btn.trval { min-width: 84px; font-weight: 700; }
+#followBtn {
+  display: none; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 12;
+  font-size: 18px; padding: 12px 22px; border-radius: 999px; box-shadow: 0 4px 18px #000a;
+}
+body.previewing #followBtn { display: none !important; }
+body[data-role="admin"] #followBtn { bottom: 72px; }

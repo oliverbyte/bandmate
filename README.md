@@ -34,7 +34,10 @@ the running session.
 * ☰ shows the band's songs. Tap one to look at it while the live song keeps running, then tap
   **Back to live** to return.
 * 🔊/🔇 toggles the click. *Aa* sets the font size and a click offset, e.g. for Bluetooth latency.
-* Scrolling yourself pauses the auto-follow for a few seconds.
+* **Scrolling by hand scrolls for the whole band.** Tempo auto-scroll stops for everyone and every
+  device follows the person scrolling, by line, so it works across screen sizes. Anyone can tap
+  **Auto-scroll for everyone** to resume tempo scrolling from that line. An admin tap on a line,
+  play or a new song also switches back to auto-scroll.
 
 ## Architecture
 
