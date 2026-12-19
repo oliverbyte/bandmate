@@ -1,0 +1,18 @@
+name: Refresh website on release
+
+# The github-pages environment only accepts deploys from main, but release events run on the tag.
+# So a release just triggers the normal Pages workflow on main, which then picks up the new release.
+on:
+  release:
+    types: [published, edited, deleted]
+
+permissions:
+  actions: write
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

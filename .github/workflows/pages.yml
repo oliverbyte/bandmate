@@ -6,8 +6,6 @@ on:
   push:
     branches: [main]
     paths: ["web/**", "site/**", "scripts/**", "worker/**", "package*.json", ".github/workflows/pages.yml"]
-  release:
-    types: [published, edited, deleted]
   workflow_dispatch:
 
 permissions:
