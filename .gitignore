@@ -3,3 +3,5 @@ node_modules/
 .dev.vars
 .DS_Store
 TODO.txt
+site-shots/
+_site/

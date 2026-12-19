@@ -1,9 +1,13 @@
-name: Deploy web app to GitHub Pages
+name: Deploy website to GitHub Pages
 
+# Rebuilds the whole site (landing page, screenshots, web app) whenever the app changes and on
+# every published release, so the version badge, changelog and screenshots never go stale.
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/pages.yml"]
+    paths: ["web/**", "site/**", "scripts/**", "worker/**", "package*.json", ".github/workflows/pages.yml"]
+  release:
+    types: [published, edited, deleted]
   workflow_dispatch:
 
 permissions:
@@ -23,9 +27,30 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Start local worker and web app
+        run: |
+          npx wrangler dev --port 8787 > worker.log 2>&1 &
+          npx http-server web -p 4173 -s > web.log 2>&1 &
+          npx wait-on -t 60000 tcp:8787 tcp:4173
+
+      - name: Take screenshots of the real app
+        run: node scripts/screenshots.mjs site-shots localhost:8787 http://localhost:4173
+
+      - name: Build site
+        run: node scripts/build-site.mjs site-shots
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

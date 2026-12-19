@@ -4,7 +4,8 @@ Sing-along / jam session tool for bands: the band admin picks a song from Ultima
 play. Every musician opens a link on their phone and sees lyrics and chords scroll along in the
 right tempo, with a count-in and a metronome click, in sync on every device.
 
-* **Web app:** https://oliverbyte.github.io/bandmate/ (GitHub Pages, static)
+* **Website:** https://oliverbyte.github.io/bandmate/ (landing page, screenshots, getting started)
+* **Web app:** https://oliverbyte.github.io/bandmate/app/admin.html (GitHub Pages, static)
 * **Relay backend:** Cloudflare Worker + one Durable Object per band (free tier)
 * **No accounts, no database:** all persistent data stays in the admin's browser
 
@@ -93,8 +94,13 @@ npx serve web                  # web app; open it with ?server=localhost:8787
 npx wrangler deploy            # deploy the worker (needs `wrangler login`)
 ```
 
-The web app deploys to GitHub Pages automatically on every push to `main` (see
-`.github/workflows/pages.yml`). The backend URL is configured in `web/config.js`.
+The website deploys to GitHub Pages automatically (see `.github/workflows/pages.yml`) on every
+push that touches the app or the site, and on every published release. Each run starts the worker
+locally, takes fresh screenshots of the real app (`scripts/screenshots.mjs`) and builds the site
+(`scripts/build-site.mjs`): landing page from `site/`, the web app from `web/` under `/app/`, plus the
+latest version and release notes from GitHub Releases. To publish a new version, just create a
+release (`gh release create v1.2.0 --generate-notes`). The backend URL is configured in `web/config.js`.
+Old links such as `/bandmate/?band=…` and `/bandmate/admin.html` redirect to `/app/`.
 
 ## Limitations
 

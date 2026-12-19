@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101114">
+  <title>Bandmate – lyrics, chords and click in sync for your whole band</title>
+  <meta name="description" content="Pick a song from Ultimate Guitar, hit play: every musician sees lyrics and chords scroll in time on their phone, with count-in and metronome click. No accounts, free.">
+  <meta property="og:title" content="Bandmate">
+  <meta property="og:description" content="Lyrics, chords and click in sync on every phone in the band.">
+  <meta property="og:image" content="https://oliverbyte.github.io/bandmate/shots/musician-live.png">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎸%3C/text%3E%3C/svg%3E">
+  <style>
+    :root { --bg:#101114; --card:#171a20; --fg:#ececec; --muted:#8a8f98; --chord:#ffb703; --blue:#8ecae6; --line:#2c2f36; --green:#2e9e48; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+    a { color:var(--blue); }
+    .wrap { max-width:1060px; margin:0 auto; padding:0 24px; }
+    nav { position:sticky; top:0; z-index:5; background:#101114e6; backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+    nav .wrap { display:flex; align-items:center; gap:22px; height:58px; }
+    nav .logo { font-weight:700; font-size:19px; color:var(--fg); text-decoration:none; margin-right:auto; }
+    nav a.l { color:var(--muted); text-decoration:none; font-size:15px; }
+    nav a.l:hover { color:var(--fg); }
+    @media (max-width:640px) { nav a.l { display:none; } }
+    .btn { display:inline-block; padding:12px 22px; border-radius:12px; font-weight:600; text-decoration:none; color:#fff; background:var(--green); }
+    .btn.ghost { background:transparent; border:1px solid var(--line); color:var(--fg); }
+    .btn:hover { filter:brightness(1.12); }
+    .hero { padding:72px 0 40px; }
+    .hero .wrap { display:grid; grid-template-columns:1.1fr .9fr; gap:48px; align-items:center; }
+    @media (max-width:860px) { .hero .wrap { grid-template-columns:1fr; } }
+    h1 { font-size:clamp(36px,5.4vw,58px); line-height:1.08; margin:0 0 18px; letter-spacing:-.02em; }
+    h1 em { font-style:normal; color:var(--chord); }
+    .lead { font-size:20px; color:#c4c8cf; margin:0 0 30px; max-width:34em; }
+    .cta { display:flex; gap:12px; flex-wrap:wrap; }
+    .badge { display:inline-block; margin-top:22px; font-size:14px; color:var(--muted); }
+    .badge b { color:var(--fg); }
+    .phones { position:relative; height:560px; }
+    .phone { position:absolute; width:250px; border-radius:34px; border:7px solid #23262d; background:#000; box-shadow:0 30px 70px #000a; overflow:hidden; }
+    .phone img { display:block; width:100%; }
+    .phone.a { left:2%; top:30px; transform:rotate(-4deg); }
+    .phone.b { right:2%; top:0; transform:rotate(3deg); }
+    @media (max-width:860px) { .phones { height:520px; max-width:520px; margin:0 auto; width:100%; } }
+    @media (max-width:480px) { .phone { width:190px; } .phones { height:420px; } }
+    section { padding:72px 0; }
+    section h2 { font-size:clamp(28px,3.6vw,40px); margin:0 0 12px; letter-spacing:-.01em; }
+    .sub { color:var(--muted); margin:0 0 40px; max-width:38em; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:18px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:24px; }
+    .card .ic { font-size:28px; }
+    .card h3 { margin:10px 0 6px; font-size:19px; }
+    .card p { margin:0; color:#b4b9c2; font-size:16px; }
+    .alt { background:#0c0d10; border-block:1px solid var(--line); }
+    .steps { counter-reset:s; display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:36px; }
+    .steps h3 { font-size:22px; margin:0 0 16px; }
+    .steps ol { list-style:none; padding:0; margin:0; }
+    .steps li { counter-increment:s; position:relative; padding:0 0 18px 48px; color:#c4c8cf; }
+    .steps li::before { content:counter(s); position:absolute; left:0; top:0; width:32px; height:32px; border-radius:50%; background:#241f10; color:var(--chord); font-weight:700; display:grid; place-items:center; }
+    code { background:#20232a; padding:2px 6px; border-radius:6px; font-size:.9em; }
+    .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:22px; }
+    .shots figure { margin:0; text-align:center; }
+    .shots img { width:100%; max-width:260px; border-radius:24px; border:6px solid #23262d; box-shadow:0 18px 40px #0008; }
+    .shots figcaption { margin-top:12px; color:var(--muted); font-size:15px; }
+    .rel { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:24px 28px; margin-bottom:16px; }
+    .rel h3 { margin:0 0 4px; } .rel time { color:var(--muted); font-size:14px; }
+    .rel ul { margin:12px 0 0; padding-left:20px; color:#c4c8cf; } .rel p { margin:10px 0 0; color:#c4c8cf; }
+    footer { border-top:1px solid var(--line); padding:36px 0 60px; color:var(--muted); font-size:15px; }
+    footer .wrap { display:flex; gap:24px; flex-wrap:wrap; justify-content:space-between; }
+  </style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="#">🎸 Bandmate</a>
+  <a class="l" href="#features">Features</a><a class="l" href="#start">Get started</a><a class="l" href="#screens">Screenshots</a><a class="l" href="#releases">Releases</a>
+  <a class="btn" href="app/admin.html">Open app</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div>
+    <h1>Everyone on the <em>same line</em>, in time.</h1>
+    <p class="lead">Pick a song from Ultimate Guitar, hit play. Lyrics and chords scroll on every musician's phone at the right tempo, with count-in and click, in sync across all devices.</p>
+    <div class="cta"><a class="btn" href="app/admin.html">Start a band</a><a class="btn ghost" href="#start">Getting started</a></div>
+    <div class="badge">Latest release <b>{{VERSION}}</b> · free · no accounts · works in any browser</div>
+  </div>
+  <div class="phones">
+    <div class="phone a"><img src="shots/admin-playing.png" alt="Admin view while playing a song" loading="eager"></div>
+    <div class="phone b"><img src="shots/musician-live.png" alt="Musician view following the live song"></div>
+  </div>
+</div></header>
+
+<section id="features"><div class="wrap">
+  <h2>Built for the rehearsal room</h2>
+  <p class="sub">One admin runs the show, everybody else just plays.</p>
+  <div class="grid">
+    <div class="card"><div class="ic">⏱</div><h3>Rock-solid sync</h3><p>NTP-style clock sync over WebSocket. All devices apply every action at the same server time, clicks are scheduled with Web Audio.</p></div>
+    <div class="card"><div class="ic">🎼</div><h3>Ultimate Guitar import</h3><p>Paste a link: title, key, capo and tempo come along. Or paste plain "chords above lyrics" text.</p></div>
+    <div class="card"><div class="ic">🎚</div><h3>Transpose for everyone</h3><p>Shift all chords in semitones, slash chords included. Tempo and transpose are remembered per song.</p></div>
+    <div class="card"><div class="ic">👆</div><h3>Tap to resync</h3><p>If the band drifts, tap the line you are at and every phone jumps there. Anyone can scroll for the whole band.</p></div>
+    <div class="card"><div class="ic">📱</div><h3>Join with a link</h3><p>Share a link or QR code. Musicians can switch the live song, keep a copy of the library, and restore the band without the admin.</p></div>
+    <div class="card"><div class="ic">🔒</div><h3>No accounts, no database</h3><p>Your library stays in the admin's browser. The relay server only holds the running session in memory.</p></div>
+  </div>
+</div></section>
+
+<section id="start" class="alt"><div class="wrap">
+  <h2>Getting started</h2>
+  <p class="sub">Two minutes from zero to playing along.</p>
+  <div class="steps">
+    <div>
+      <h3>🎛 As band admin</h3>
+      <ol>
+        <li><a href="app/admin.html">Open the admin page</a> and create a band. Your secret admin key is generated and stored in your browser.</li>
+        <li>Open <b>☰</b>, paste an Ultimate Guitar link like <code>tabs.ultimate-guitar.com/tab/…</code> and press <b>Add song</b>.</li>
+        <li>Share the <b>musician link</b> or QR code with your band.</li>
+        <li>Tap a song to make it live, press <b>▶</b>. After a one-bar count-in everyone scrolls along.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>🎸 As musician</h3>
+      <ol>
+        <li>Open the link from your admin and tap <b>Join the session</b> (this also unlocks the click sound).</li>
+        <li>Play along. Use <b>🔊/🔇</b> for the click and <b>Aa</b> for font size or a Bluetooth latency offset.</li>
+        <li>☰ lists the band's songs: tap one to switch the live song for everyone, or 👁 to peek on your phone only.</li>
+        <li>Out of sync? Tap the line you are at and the whole band follows.</li>
+      </ol>
+    </div>
+  </div>
+  <p style="margin-top:20px;color:var(--muted)">Tip: set auto-lock to "never" during rehearsals. Full docs in the <a href="https://github.com/oliverbyte/bandmate#readme">README</a>.</p>
+</div></section>
+
+<section id="screens"><div class="wrap">
+  <h2>See it in action</h2>
+  <p class="sub">Screenshots are regenerated from the real app on every release.</p>
+  <div class="shots">
+    <figure><img src="shots/create-band.png" alt="Create a band" loading="lazy"><figcaption>Create a band</figcaption></figure>
+    <figure><img src="shots/admin-library.png" alt="Song library and timing" loading="lazy"><figcaption>Library &amp; timing</figcaption></figure>
+    <figure><img src="shots/admin-playing.png" alt="Admin playing" loading="lazy"><figcaption>Admin playing</figcaption></figure>
+    <figure><img src="shots/musician-live.png" alt="Musician view" loading="lazy"><figcaption>Musician view</figcaption></figure>
+    <figure><img src="shots/musician-songs.png" alt="Band songs on the musician's phone" loading="lazy"><figcaption>Switch the live song</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="releases" class="alt"><div class="wrap">
+  <h2>Releases</h2>
+  <p class="sub">Current version: <b>{{VERSION}}</b>. This page updates itself when a new release is published.</p>
+  {{RELEASES}}
+  <p><a href="https://github.com/oliverbyte/bandmate/releases">All releases on GitHub →</a></p>
+</div></section>
+
+<footer><div class="wrap">
+  <span>🎸 Bandmate · <a href="https://github.com/oliverbyte/bandmate">GitHub</a> · site built {{BUILT}}</span>
+  <span>Ultimate Guitar content is for personal use.</span>
+</div></footer>
+
+<script>
+  // Old links (https://…/bandmate/?band=…) keep working: the app now lives in /app/.
+  if (/[?&]band=/.test(location.search)) location.replace("app/index.html" + location.search + location.hash);
+</script>
+</body>
+</html>
