@@ -110,3 +110,7 @@ Old links such as `/bandmate/?band=…` and `/bandmate/admin.html` redirect to `
 * Screen wake lock depends on the browser. If the screen turns off, set auto-lock to "never" for
   the rehearsal.
 * Ultimate Guitar content is for personal use. Pro/Official tabs are not supported.
+
+## License
+
+Licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
